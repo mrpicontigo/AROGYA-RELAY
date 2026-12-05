@@ -71,4 +71,48 @@ describe('next matching facility selection', () => {
     expect(next?.facility.id).toBe('22222222-2222-4222-8222-222222222202'); // Rourkela Red Cross
     expect(next?.inventory.units_reported).toBe(5);
   });
+
+  it('returns null when all snakebite hospitals in the district have already been requested', () => {
+    const dataset = createInitialDemoDataset();
+    const allHospitalIds = dataset.facilities
+      .filter((f) => f.facility_type === 'hospital' && f.snakebite_capable)
+      .map((f) => f.id);
+
+    const reqs: FacilityRequest[] = allHospitalIds.map((id, idx) => ({
+      id: `req-all-${idx}`,
+      case_id: 'case-1',
+      request_type: 'antivenom_receiving',
+      target_facility_id: id,
+      requesting_facility_id: null,
+      requested_by: 'demo-asha-1',
+      requested_blood_group: null,
+      requested_component: null,
+      requested_units: null,
+      status: 'declined',
+      confirmed_antivenom: false,
+      confirmed_receiving: false,
+      confirmed_units: null,
+      response_note: 'Full',
+      responded_by: 'staff',
+      requested_at: new Date().toISOString(),
+      responded_at: new Date().toISOString(),
+      response_due_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }));
+
+    expect(findNextMatchingHospital(dataset.facilities, reqs, 'Sundargarh')).toBeNull();
+  });
+
+  it('returns null when no blood centres match a rare blood group/component', () => {
+    const dataset = createInitialDemoDataset();
+    const next = findNextMatchingBloodCentre(
+      dataset.facilities,
+      dataset.inventory,
+      [],
+      'Sundargarh',
+      'AB-',
+      'platelets'
+    );
+    expect(next).toBeNull();
+  });
 });

@@ -3,6 +3,9 @@
 Mobile-first hackathon MVP helping ASHA (Accredited Social Health Activist) workers in India coordinate urgent care for villagers:
 
 1. **Snakebite Coordination**: Immediate district hospital search (antivenom availability, receiving capability, timestamps, contact) + optional safe-photo submission to a snake reviewer + live hospital confirmation.
+2. **Optional Snake Reference / Witness Flow**: If no safe photo is available, up to five witnesses may independently compare geographically appropriate Wikimedia Commons reference images and record a species match, “Not sure,” or “None of these.” Earlier answers stay hidden until the next independent submission. Combined outputs are labeled unverified witness reports and do not affect treatment or hospital eligibility.
+3. **Urgent Blood Coordination**: Search blood centres by district and exact blood requirements, then coordinate hospital supply requests and blood-centre replies.
+4. **Always-Visible Call 112**: Available on the main screen without sign-in.
 2. **Urgent Blood Coordination**: Search blood centres by district, exact ABO/Rh group, and blood component + hospital-to-blood-centre supply requests + live unit confirmation visible to both hospital staff and the assigned ASHA worker.
 3. **Always-Visible Call 112**: Available on the main screen without sign-in (simulated in Demo Mode so no real emergency call is placed).
 
@@ -48,14 +51,25 @@ npm run build      # Type-check and build production bundle (dist/)
 
 ## Full Supabase Setup (Cross-Device Live Updates + RLS + Private Storage)
 
-### 1. Create `.env`
+### 1. Configure `.env.local`
 
-Copy `.env.example` to `.env` and fill in your Supabase project values:
+Copy `.env.example` to `.env.local` if needed and fill in the project URL and publishable
+key from Supabase Dashboard → Connect (the existing client calls the latter `ANON_KEY`):
 
 ```env
 VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
 ```
+
+Never put the database password, service-role key, secret key, or AI/Telegram tokens in this file.
+Restart Vite after changing it. Missing values keep the app in local demo mode.
+
+The hosted database is not changed by setting frontend credentials. Link the exact project only
+after verifying its project reference in the dashboard: install the Supabase CLI, run
+`supabase login`, then `supabase link --project-ref YOUR_PROJECT_REF`. Run
+`supabase migration list --linked` to compare migration history before applying anything.
+Do not reset a hosted database. Migration 003 contains synthetic Sundargarh demo data; do not
+mistake it for real RR Nagar facilities. Database changes require a separate migration review.
 
 ### 2. Run SQL Migrations & Seed Data
 
@@ -64,6 +78,14 @@ In the Supabase Dashboard **SQL Editor** (or via Supabase CLI `supabase db push`
 1. `supabase/migrations/001_schema.sql` — Tables (`facilities`, `profiles`, `inventory`, `cases`, `facility_requests`, `snake_photo_reviews`) and Realtime publication.
 2. `supabase/migrations/002_rls.sql` — Role-scoped RLS policies, `mark_request_unanswered` RPC, and the private `snake-photos` storage bucket + policies.
 3. `supabase/migrations/003_seed.sql` — Synthetic facilities and inventory for **Sundargarh** demo district.
+4. `supabase/migrations/004_witness_observations.sql` — Independent witness observation table, five-response limit, role-scoped RLS, and Realtime publication.
+5. `supabase/migrations/005_snake_handover.sql` — Persisted snakebite handover summary and generation mode.
+6. `supabase/migrations/006_telegram_alerts.sql` through `009_data_api_grants_and_policy_recursion.sql` — Alert bookkeeping, optional coordinates, timeout guard, explicit API grants and nonrecursive selection policies.
+
+The current policies are for a controlled synthetic-data pilot, not production patient data:
+hospital accounts can access district cases, and authenticated access to the underlying snake
+review table can expose unverified fields despite the ASHA view. Review and test role isolation
+before any real patient information is stored. The new grants/policies require hosted verification.
 
 ### 3. Create Demo Auth Users & Profiles
 
@@ -123,9 +145,47 @@ supabase secrets set GEMINI_API_KEY=your_gemini_api_key
 
 If `GEMINI_API_KEY` is omitted, the reviewer workflow still works using clearly labelled simulated suggestions.
 
+#### Optional AI Handover Function
+
+The handover summary is independent of hospital search and request delivery.
+
+```bash
+supabase functions deploy generate-snake-handover
+supabase secrets set GEMINI_API_KEY=your_gemini_api_key
+```
+
+Enter the Gemini key only in the Supabase Dashboard under **Edge Functions → Secrets** or via the
+`supabase secrets set` command above. Never put it in `.env`, `VITE_*`, source code, or chat.
+If the key is absent or Gemini fails, the app uses a clearly labelled non-AI fallback built only
+from the entered case and witness fields.
+
 ---
 
 ## Demo Walkthrough (Acceptance Criteria)
+
+### Optional Telegram hospital alert (single demo hospital)
+
+This integration requires live Supabase mode; local demo requests never send Telegram messages.
+Create a bot with Telegram's @BotFather, start a private chat with it, and obtain that chat's ID
+using Telegram's Bot API `getUpdates` after sending the bot a message. Treat the bot token and
+the URL containing it as secrets; do not paste them into chat, logs, or repository files.
+Use a private, controlled demo chat and synthetic case data.
+
+Apply `supabase/migrations/006_telegram_alerts.sql`, then deploy the `telegram-hospital-alert`
+Edge Function. In the Supabase Edge Functions secrets settings, configure:
+
+- `TELEGRAM_BOT_TOKEN`: the token from BotFather.
+- `TELEGRAM_CHAT_ID`: the private demo chat ID.
+- `TELEGRAM_FACILITY_ID`: the exact UUID of the one hospital represented by that chat.
+- `TELEGRAM_APP_URL`: the public HTTPS origin of the deployed app.
+
+Sign in as an ASHA user, create a snakebite hospital request for that exact hospital, and check
+the private chat. The notification contains no case details and links only to the app origin.
+Other hospitals are not mapped to the demo chat and will not receive an alert. The app reports
+whether Telegram accepted the alert; acceptance does not mean hospital staff saw it. Request
+creation succeeds independently. There is one alert attempt per request, no automatic retry,
+and delivery can be lost if the browser closes before invoking the function. Contact the hospital
+directly; Telegram is not an emergency dispatch system. Do not use real patient data for this demo.
 
 ### Demo 1: Snakebite + Optional Photo Review + Hospital Confirmation
 1. In **ASHA Worker** view, verify **Call 112** is visible at the top (even if you tap **Sign Out**).
@@ -148,3 +208,49 @@ If `GEMINI_API_KEY` is omitted, the reviewer workflow still works using clearly 
 ### Demo 3: Declined / Unanswered Request & Next Matching Facility
 1. On any pending Snakebite or Blood request, either **Decline** it from the first facility (e.g., Sundargarh Blood Centre or CHC Kutra) OR click **Mark Unanswered (Demo)** from the requester screen.
 2. Verify the **Next Matching Facility / Blood Centre** card appears automatically (e.g., **Rourkela Red Cross Blood Centre** or **SDH Rajgangpur**) with a 1-tap **Request Next** button.
+
+### Demo 4: Optional Witness Reference Observations
+1. Open a snakebite case as **ASHA Worker**. The hospital list remains available without a photo or witness submission.
+2. Under **Optional Snake Reference & Witness Observations**, browse the attributed Wikimedia Commons reference images. Each witness should submit independently.
+3. Submit up to five responses using a species match, **Not sure**, or **None of these**. Earlier answers are not shown before the next witness submits.
+4. Switch to **Snake Reviewer**. Verify individual observations are retained and disagreements remain visible.
+5. Verify any combined possible-match list stops at five, shows its witness-selection basis, and is explicitly labelled unverified—not a diagnosis or probability.
+6. Generate **Handover Summary** as ASHA. Verify the original case note and missing fields remain visible beside it.
+7. Switch to **Hospital Staff** and confirm the case, handover, and response controls are shown. Respond to the request, then switch back to ASHA and verify the hospital response.
+
+---
+
+## Simulated vs. Connected Behavior
+
+| Feature | Local Demo Mode (`.env` blank) | Supabase Live Mode (`.env` configured) |
+|---|---|---|
+| **Auth & Roles** | Instant role switcher (`localStorage` + `sessionStorage`) | Supabase Auth email/password + `public.profiles` role/facility |
+| **Live Updates** | Same-browser multi-tab sync via `BroadcastChannel` + `storage` events | Cross-device real-time sync via Supabase Realtime (`postgres_changes`) |
+| **Access Control** | Enforced in `relayStore.ts` | Enforced in PostgreSQL RLS (`002_rls.sql`) and Storage policies |
+| **Snake Photos** | Stored locally (`localStorage` / SVG demo samples) | Private `snake-photos` Supabase Storage bucket with 300s signed URLs |
+| **Snake AI Suggestion** | Simulated, clearly labelled `Unverified` + `Simulated` | Server-side Edge Function (`suggest-snake-species`); falls back to `Simulated` if `GEMINI_API_KEY` is unset |
+| **Snakebite Handover** | Deterministic non-AI summary persisted in local demo state | Optional Gemini server-side summary via `generate-snake-handover`; automatic fallback if credentials or the API call fail |
+| **Call 112 & Facility Phone** | Simulated modal (no real call placed) | Opens `tel:112` / facility `tel:` dialer (unless `VITE_DEMO_MODE=true`) |
+
+---
+
+## Verification Steps & Known Limitations
+
+### Automated Verification
+Run all checks from the project root:
+
+```bash
+npm run typecheck
+npm run test
+npm run build
+```
+
+### Windows Note (`esbuild` Parent-Directory `Access is denied`)
+- On Windows, if a build or dev command runs inside a restricted sandbox or parent directory with protected OS junctions (such as `C:\Users\<user>\Application Data` or `Documents`), `esbuild` / `git` walking upward can encounter an environment-specific `Access is denied` error. Running directly inside the project directory (`c:\Users\lokna\arogya relay`) with standard local permissions resolves cleanly.
+
+### Current Limitations
+- **Cross-device sync** requires configuring Supabase credentials in `.env` and applying `supabase/migrations/001_schema.sql` through `004_witness_observations.sql`.
+- **Witness reference flow** is a reporting aid only. It uses Wikimedia Commons images that are geographically relevant to the demo district; exact local prevalence and individual image suitability may vary.
+- Witness matches are simple selection counts across at most five reports. No automated probability model is used, and no match is allowed to influence treatment or hospital routing.
+- **Single demo district**: Seed data covers synthetic facilities in `Sundargarh` district only.
+- **Unanswered timeout demo**: Pending requests include a `response_due_at` timestamp (5 minutes) and an explicit **Mark Unanswered (Demo)** button so judges can demonstrate unanswered fallback immediately without waiting.

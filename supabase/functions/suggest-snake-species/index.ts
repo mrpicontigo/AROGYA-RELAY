@@ -12,9 +12,9 @@ const corsHeaders = {
 };
 
 const SIMULATED_SPECIES_FALLBACK = [
-  'Spectacled Cobra (Naja naja) — Simulated suggestion (no AI key configured)',
-  'Common Krait (Bungarus caeruleus) — Simulated suggestion (no AI key configured)',
-  'Russell’s Viper (Daboia russelii) — Simulated suggestion (no AI key configured)',
+  'Spectacled Cobra (Naja naja)',
+  'Common Krait (Bungarus caeruleus)',
+  "Russell's Viper (Daboia russelii)",
   'Unable to identify',
 ];
 
@@ -106,7 +106,12 @@ Deno.serve(async (req) => {
       }
 
       const arrayBuffer = await blob.arrayBuffer();
-      const base64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
+      const bytes = new Uint8Array(arrayBuffer);
+      let binary = '';
+      for (let offset = 0; offset < bytes.length; offset += 32768) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+      }
+      const base64 = btoa(binary);
       const mimeType = blob.type || 'image/jpeg';
 
       const prompt = [
@@ -136,8 +141,7 @@ Deno.serve(async (req) => {
       );
 
       if (!geminiResp.ok) {
-        const errText = await geminiResp.text();
-        return new Response(JSON.stringify({ error: `Vision API error: ${errText}` }), {
+        return new Response(JSON.stringify({ error: 'Vision service failed. Try again or review manually.' }), {
           status: 502,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });

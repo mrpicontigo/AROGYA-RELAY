@@ -16,11 +16,14 @@ import { AshaDashboard } from './components/AshaDashboard';
 import { HospitalDashboard } from './components/HospitalDashboard';
 import { BloodCentreDashboard } from './components/BloodCentreDashboard';
 import { SnakeReviewerDashboard } from './components/SnakeReviewerDashboard';
+import { NearbyCare } from './components/NearbyCare';
+import { Coordinates, rankFacilities } from './utils/location';
 
 const DEMO_USER_STORAGE_KEY = 'arogya_relay_demo_user_id_v1';
 
 export function App() {
   const [dataset, setDataset] = useState<AppDataset>(() => createInitialDemoDataset());
+  const [position, setPosition] = useState<Coordinates | null>(null);
   const [currentUser, setCurrentUser] = useState<Profile | null>(() => {
     if (isSupabaseConfigured) return null;
     const savedId = sessionStorage.getItem(DEMO_USER_STORAGE_KEY);
@@ -33,6 +36,7 @@ export function App() {
   );
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [missingProfileEmail, setMissingProfileEmail] = useState<string | null>(null);
   const [call112Open, setCall112Open] = useState<boolean>(false);
   const [contactFacility, setContactFacility] = useState<Facility | null>(null);
 
@@ -41,7 +45,7 @@ export function App() {
     setIsSyncing(true);
     setLoadError(null);
     try {
-      const next = await fetchAppDataset();
+      const next = await fetchAppDataset(currentUser?.role);
       setDataset(next);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Failed to refresh state');
@@ -81,28 +85,37 @@ export function App() {
     if (!isSupabaseConfigured || !supabase) return;
     const sb = supabase;
 
-    const loadProfile = async (userId: string) => {
+    const loadProfile = async (userId: string, email?: string) => {
+      setLoadError(null);
+      setMissingProfileEmail(null);
       const { data, error } = await sb
         .from('profiles')
         .select('*')
         .eq('id', userId)
         .single();
-      if (!error && data) {
-        setCurrentUser(data as Profile);
+      if (error || !data) {
+        setCurrentUser(null);
+        setMissingProfileEmail(email ?? userId);
+        setLoadError(
+          `Signed in${email ? ` as ${email}` : ''}, but no matching profile row exists in public.profiles. Insert the profile row from README.md or sign out.`
+        );
+        return;
       }
+      setCurrentUser(data as Profile);
     };
 
     void sb.auth.getSession().then(({ data }) => {
       if (data.session?.user) {
-        void loadProfile(data.session.user.id);
+        void loadProfile(data.session.user.id, data.session.user.email);
       }
     });
 
     const { data: sub } = sb.auth.onAuthStateChange((_event, session) => {
       if (session?.user) {
-        void loadProfile(session.user.id);
+        void loadProfile(session.user.id, session.user.email);
       } else {
         setCurrentUser(null);
+        setMissingProfileEmail(null);
       }
     });
 
@@ -147,6 +160,13 @@ export function App() {
           void refreshData();
         }
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'snake_witness_observations' },
+        () => {
+          void refreshData();
+        }
+      )
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           void refreshData();
@@ -186,6 +206,7 @@ export function App() {
   };
 
   const activeVillageContext = dataset.cases[0]?.village_or_landmark;
+  const rankedFacilities = rankFacilities(dataset.facilities, position);
 
   return (
     <div className="min-h-screen bg-slate-50 pb-12 text-slate-900">
@@ -204,7 +225,8 @@ export function App() {
         onResetDemoData={handleResetDemoData}
       />
 
-      <main className="mx-auto max-w-4xl px-3 py-4 sm:px-4">
+      <main className="mx-auto max-w-5xl px-3 py-4 sm:px-5 sm:py-5">
+        <NearbyCare onLocationChange={setPosition} />
         {loadError ? (
           <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800">
             {loadError}
@@ -212,7 +234,22 @@ export function App() {
         ) : null}
 
         {!currentUser ? (
-          !isSupabaseConfigured ? (
+          missingProfileEmail ? (
+            <div className="mx-auto mt-4 max-w-md rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center shadow-sm">
+              <h2 className="text-base font-bold text-amber-950">Profile Setup Required</h2>
+              <p className="mt-1 text-xs text-amber-900">
+                Account <strong>{missingProfileEmail}</strong> authenticated in Supabase Auth, but
+                has no row in <code className="rounded bg-amber-100 px-1">public.profiles</code>.
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="mt-4 min-h-[46px] w-full rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800"
+              >
+                Sign Out
+              </button>
+            </div>
+          ) : !isSupabaseConfigured ? (
             <div className="mx-auto mt-4 max-w-md rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-700">
                 <PhoneCall className="h-6 w-6" />
@@ -236,28 +273,33 @@ export function App() {
           ) : null
         ) : currentUser.role === 'asha' ? (
           <AshaDashboard
+            key={currentUser.id}
             actor={currentUser}
-            facilities={dataset.facilities}
+            facilities={rankedFacilities}
             inventory={dataset.inventory}
             cases={dataset.cases}
             requests={dataset.facilityRequests}
             reviews={dataset.snakePhotoReviews}
+            witnessObservations={dataset.snakeWitnessObservations}
             onChanged={() => void refreshData()}
             onContactFacility={(f) => setContactFacility(f)}
           />
         ) : currentUser.role === 'hospital_staff' ? (
           <HospitalDashboard
+            key={currentUser.id}
             actor={currentUser}
-            facilities={dataset.facilities}
+            facilities={rankedFacilities}
             inventory={dataset.inventory}
             cases={dataset.cases}
             requests={dataset.facilityRequests}
+            witnessObservations={dataset.snakeWitnessObservations}
             onChanged={() => void refreshData()}
           />
         ) : currentUser.role === 'blood_centre_staff' ? (
           <BloodCentreDashboard
+            key={currentUser.id}
             actor={currentUser}
-            facilities={dataset.facilities}
+            facilities={rankedFacilities}
             inventory={dataset.inventory}
             cases={dataset.cases}
             requests={dataset.facilityRequests}
@@ -265,9 +307,11 @@ export function App() {
           />
         ) : (
           <SnakeReviewerDashboard
+            key={currentUser.id}
             actor={currentUser}
             cases={dataset.cases}
             reviews={dataset.snakePhotoReviews}
+            witnessObservations={dataset.snakeWitnessObservations}
             onChanged={() => void refreshData()}
           />
         )}

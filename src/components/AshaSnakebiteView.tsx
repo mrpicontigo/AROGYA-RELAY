@@ -10,8 +10,10 @@ import {
   AlertTriangle,
   ArrowRightCircle,
   Upload,
+  Users,
 } from 'lucide-react';
 import { SAMPLE_SNAKE_PHOTOS } from '../data/demoSeed';
+import { SNAKE_REFERENCES } from '../data/snakeReferences';
 import {
   CaseRecord,
   DEMO_DISTRICT,
@@ -19,13 +21,18 @@ import {
   FacilityRequest,
   Profile,
   SnakePhotoReview,
+  SnakeWitnessObservation,
+  SnakeWitnessStatus,
 } from '../types/domain';
 import {
   createSnakebiteCase,
   markRequestUnanswered,
   requestHospitalConfirmation,
   submitSnakePhoto,
+  submitSnakeWitnessObservation,
+  generateSnakeHandover,
 } from '../services/relayStore';
+import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 import {
   findNextMatchingHospital,
   formatClockTime,
@@ -39,6 +46,7 @@ interface AshaSnakebiteViewProps {
   facilities: Facility[];
   requests: FacilityRequest[];
   reviews: SnakePhotoReview[];
+  witnessObservations: SnakeWitnessObservation[];
   onCaseCreated: (created: CaseRecord) => void;
   onBack: () => void;
   onChanged: () => void;
@@ -51,6 +59,7 @@ export const AshaSnakebiteView: React.FC<AshaSnakebiteViewProps> = ({
   facilities,
   requests,
   reviews,
+  witnessObservations,
   onCaseCreated,
   onBack,
   onChanged,
@@ -66,8 +75,15 @@ export const AshaSnakebiteView: React.FC<AshaSnakebiteViewProps> = ({
   const [selectedFile, setSelectedFile] = useState<File | undefined>(undefined);
   const [selectedSampleId, setSelectedSampleId] = useState<string>('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [telegramStatus, setTelegramStatus] = useState('');
   const [photoSuccessMsg, setPhotoSuccessMsg] = useState<string | null>(null);
   const [busyFacilityId, setBusyFacilityId] = useState<string | null>(null);
+  const [witnessStatus, setWitnessStatus] = useState<SnakeWitnessStatus | null>(null);
+  const [selectedReferenceId, setSelectedReferenceId] = useState('');
+  const [witnessNote, setWitnessNote] = useState('');
+  const [submittingWitness, setSubmittingWitness] = useState(false);
+  const [witnessSuccessMsg, setWitnessSuccessMsg] = useState<string | null>(null);
+  const [generatingHandover, setGeneratingHandover] = useState(false);
 
   const handleStartCase = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,12 +114,23 @@ export const AshaSnakebiteView: React.FC<AshaSnakebiteViewProps> = ({
     setError(null);
     setBusyFacilityId(facilityId);
     try {
-      await requestHospitalConfirmation({
+      setTelegramStatus('');
+      const request = await requestHospitalConfirmation({
         caseId: activeCase.id,
         targetFacilityId: facilityId,
         actor,
       });
       onChanged();
+      if (!isSupabaseConfigured || !supabase) {
+        setTelegramStatus('Request saved in local demo mode. No Telegram alert was sent.');
+      } else {
+        try {
+          const { data, error } = await supabase.functions.invoke('telegram-hospital-alert', { body: { requestId: request.id } });
+          setTelegramStatus(!error && data?.sent ? 'Request saved and Telegram accepted the alert. Hospital response is still pending.' : 'Request saved, but the Telegram alert could not be confirmed. Contact the hospital directly.');
+        } catch {
+          setTelegramStatus('Request saved, but the Telegram alert could not be confirmed. Contact the hospital directly.');
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not send request');
     } finally {
@@ -143,6 +170,61 @@ export const AshaSnakebiteView: React.FC<AshaSnakebiteViewProps> = ({
       setError(err instanceof Error ? err.message : 'Could not submit photo');
     } finally {
       setUploadingPhoto(false);
+    }
+  };
+
+  const handleWitnessSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCase || !witnessStatus) return;
+    setError(null);
+    setWitnessSuccessMsg(null);
+    setSubmittingWitness(true);
+    try {
+      const caseObservations = witnessObservations.filter(
+        (observation) => observation.case_id === activeCase.id
+      );
+      const witnessNumber = caseObservations.length + 1;
+      if (witnessNumber > 5) {
+        throw new Error('The maximum of five witness observations has been reached.');
+      }
+      const selectedReference =
+        witnessStatus === 'species_match'
+          ? SNAKE_REFERENCES.find((reference) => reference.id === selectedReferenceId)
+          : undefined;
+      await submitSnakeWitnessObservation({
+        caseId: activeCase.id,
+        witnessLabel: `Witness ${witnessNumber}`,
+        status: witnessStatus,
+        selectedSpeciesId: selectedReference?.id,
+        selectedSpecies: selectedReference?.species,
+        observationNote: witnessNote,
+        actor,
+      });
+      setWitnessStatus(null);
+      setSelectedReferenceId('');
+      setWitnessNote('');
+      setWitnessSuccessMsg(
+        `Witness ${witnessNumber} response submitted. Earlier witness answers are not displayed.`
+      );
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not submit witness observation');
+    } finally {
+      setSubmittingWitness(false);
+    }
+  };
+
+  const handleGenerateHandover = async () => {
+    if (!activeCase) return;
+    setError(null);
+    setGeneratingHandover(true);
+    try {
+      await generateSnakeHandover(activeCase.id, actor);
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create handover summary');
+    } finally {
+      setGeneratingHandover(false);
     }
   };
 
@@ -238,6 +320,9 @@ export const AshaSnakebiteView: React.FC<AshaSnakebiteViewProps> = ({
   const caseReviews = reviews
     .filter((r) => r.case_id === activeCase.id)
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  const caseWitnessObservations = witnessObservations
+    .filter((observation) => observation.case_id === activeCase.id)
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 
   const hasConfirmedHospital = caseRequests.some((r) => r.status === 'confirmed');
   const hasDeclinedOrUnanswered = caseRequests.some(
@@ -265,6 +350,7 @@ export const AshaSnakebiteView: React.FC<AshaSnakebiteViewProps> = ({
       </div>
 
       {/* Case summary */}
+      {telegramStatus && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">{telegramStatus}</div>}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -357,7 +443,7 @@ export const AshaSnakebiteView: React.FC<AshaSnakebiteViewProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleMarkUnanswered(req.id)}
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                       >
                         Mark Unanswered (Demo)
                       </button>
@@ -369,7 +455,7 @@ export const AshaSnakebiteView: React.FC<AshaSnakebiteViewProps> = ({
           </div>
         )}
 
-        {/* Next Matching Hospital Banner when declined or unanswered */}
+        {/* Next Matching Hospital Banner or All-Exhausted Fallback */}
         {nextHospital ? (
           <div className="mt-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-3.5">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
@@ -393,6 +479,16 @@ export const AshaSnakebiteView: React.FC<AshaSnakebiteViewProps> = ({
                 Request Next Hospital
               </button>
             </div>
+          </div>
+        ) : !hasConfirmedHospital && hasDeclinedOrUnanswered ? (
+          <div className="mt-3 rounded-xl border border-rose-300 bg-rose-50 p-3.5 text-xs text-rose-900">
+            <p className="font-bold">
+              All snakebite-capable hospitals in {activeCase.district} were declined or unanswered.
+            </p>
+            <p className="mt-1">
+              Use <strong>Call 112</strong> at the top of the screen immediately or contact the
+              hospital desk numbers directly below.
+            </p>
           </div>
         ) : null}
       </section>
@@ -531,6 +627,225 @@ export const AshaSnakebiteView: React.FC<AshaSnakebiteViewProps> = ({
             {uploadingPhoto ? 'Submitting Photo...' : 'Send Optional Photo to Snake Reviewer'}
           </button>
         </form>
+      </section>
+
+      {/* Optional independent witness observations */}
+      <section className="rounded-2xl border border-violet-200 bg-white p-4 shadow-sm">
+        <div className="flex items-start gap-2.5">
+          <Users className="mt-0.5 h-5 w-5 shrink-0 text-violet-700" />
+          <div>
+            <h3 className="text-base font-bold text-slate-900">
+              3. Optional Snake Reference & Witness Observations
+            </h3>
+            <p className="mt-1 text-xs text-slate-600">
+              When no safe photo is available, up to five witnesses may compare the snake only from
+              geographically appropriate reference images. Do not approach or capture the snake.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-3 rounded-xl border border-violet-100 bg-violet-50/60 p-3 text-xs text-violet-950">
+          Submitted witnesses: <strong>{caseWitnessObservations.length} / 5</strong>. Earlier witness
+          answers are hidden until a new witness submits their own independent response.
+        </div>
+
+        {witnessSuccessMsg ? (
+          <p className="mt-3 rounded-lg bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-800">
+            {witnessSuccessMsg}
+          </p>
+        ) : null}
+
+        {caseWitnessObservations.length >= 5 ? (
+          <p className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+            Five witness responses have been submitted. The snake reviewer can see each independent
+            observation and its disagreements.
+          </p>
+        ) : (
+          <form onSubmit={handleWitnessSubmit} className="mt-3 space-y-3">
+            <fieldset>
+              <legend className="text-xs font-bold text-slate-800">
+                Witness {caseWitnessObservations.length + 1}: record only what you observed
+              </legend>
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {SNAKE_REFERENCES.map((reference) => (
+                  <div
+                    key={reference.id}
+                    className={`overflow-hidden rounded-xl border text-left transition ${
+                      witnessStatus === 'species_match' &&
+                      selectedReferenceId === reference.id
+                        ? 'border-violet-700 ring-2 ring-violet-200'
+                        : 'border-slate-200 hover:border-violet-300'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWitnessStatus('species_match');
+                        setSelectedReferenceId(reference.id);
+                      }}
+                      className="w-full text-left"
+                    >
+                      <img
+                        src={reference.imageUrl}
+                        alt={`${reference.species} reference`}
+                        className="h-28 w-full bg-slate-100 object-cover"
+                      />
+                      <span className="block p-2.5">
+                      <span className="block text-xs font-bold text-slate-900">
+                        {reference.species}
+                      </span>
+                      <span className="mt-1 block text-[10px] leading-snug text-slate-600">
+                        {reference.features}
+                      </span>
+                      </span>
+                    </button>
+                    <a
+                      href={reference.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block border-t border-slate-100 px-2.5 py-2 text-[10px] font-semibold text-violet-700 underline"
+                    >
+                      Source: {reference.artist} · {reference.license}
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </fieldset>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setWitnessStatus('not_sure');
+                  setSelectedReferenceId('');
+                }}
+                className={`min-h-[48px] rounded-xl border px-3 py-2 text-sm font-bold ${
+                  witnessStatus === 'not_sure'
+                    ? 'border-violet-700 bg-violet-700 text-white'
+                    : 'border-slate-300 bg-white text-slate-800'
+                }`}
+              >
+                Not sure
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setWitnessStatus('none_of_these');
+                  setSelectedReferenceId('');
+                }}
+                className={`min-h-[48px] rounded-xl border px-3 py-2 text-sm font-bold ${
+                  witnessStatus === 'none_of_these'
+                    ? 'border-violet-700 bg-violet-700 text-white'
+                    : 'border-slate-300 bg-white text-slate-800'
+                }`}
+              >
+                None of these
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Optional visible features observed (no medical assumptions)
+              </label>
+              <textarea
+                rows={2}
+                value={witnessNote}
+                onChange={(event) => setWitnessNote(event.target.value)}
+                placeholder="e.g. dark bands, pale underside, seen near the path"
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-violet-700 focus:outline-none"
+              />
+            </div>
+
+            <p className="rounded-lg bg-slate-100 p-2.5 text-[11px] text-slate-700">
+              These are unverified witness reports, not diagnoses or probability estimates. They
+              never determine urgency, treatment, or hospital eligibility.
+            </p>
+
+            <button
+              type="submit"
+              disabled={
+                submittingWitness ||
+                !witnessStatus ||
+                (witnessStatus === 'species_match' && !selectedReferenceId)
+              }
+              className="min-h-[48px] w-full rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {submittingWitness ? 'Submitting...' : `Submit Independent Witness ${caseWitnessObservations.length + 1} Response`}
+            </button>
+          </form>
+        )}
+      </section>
+
+      <section className="rounded-2xl border border-sky-200 bg-white p-4 shadow-sm">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-slate-900">4. Handover Summary</h3>
+            <p className="mt-1 text-xs text-slate-600">
+              Concise case handover from the information entered in this app. Witness matches remain
+              unverified and never determine treatment or hospital routing.
+            </p>
+          </div>
+        </div>
+
+        {activeCase.handover_summary ? (
+          <div
+            className={`mt-3 rounded-xl border p-3 ${
+              activeCase.handover_mode === 'ai'
+                ? 'border-sky-200 bg-sky-50'
+                : 'border-amber-200 bg-amber-50'
+            }`}
+          >
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                  activeCase.handover_mode === 'ai'
+                    ? 'bg-sky-700 text-white'
+                    : 'bg-amber-700 text-white'
+                }`}
+              >
+                {activeCase.handover_mode === 'ai'
+                  ? 'AI-assisted server summary'
+                  : 'Non-AI fallback summary'}
+              </span>
+              {activeCase.handover_generated_at ? (
+                <span className="text-[11px] text-slate-500">
+                  Generated {formatTimeAgo(activeCase.handover_generated_at)}
+                </span>
+              ) : null}
+            </div>
+            <p className="text-sm leading-relaxed text-slate-900">
+              {activeCase.handover_summary}
+            </p>
+            <div className="mt-3 rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-700">
+              <p className="font-bold text-slate-900">Original case information</p>
+              <p className="mt-1">Village: {activeCase.village_or_landmark}</p>
+              <p>District: {activeCase.district}</p>
+              <p>Case note: {activeCase.case_note || 'Missing — no note entered'}</p>
+              <p>
+                Witness observations: {caseWitnessObservations.length
+                  ? `${caseWitnessObservations.length} submitted`
+                  : 'Missing — none submitted'}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+            No summary generated yet. The original case details and hospital search remain available.
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={() => void handleGenerateHandover()}
+          disabled={generatingHandover}
+          className="mt-3 min-h-[48px] w-full rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50"
+        >
+          {generatingHandover
+            ? 'Generating Handover...'
+            : activeCase.handover_summary
+              ? 'Refresh Handover Summary'
+              : 'Generate Handover Summary'}
+        </button>
       </section>
 
       {/* Immediate Facility Search List (never filtered by species) */}

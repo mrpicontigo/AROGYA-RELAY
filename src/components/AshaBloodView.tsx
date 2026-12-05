@@ -35,6 +35,8 @@ interface AshaBloodViewProps {
   inventory: InventoryItem[];
   cases: CaseRecord[];
   requests: FacilityRequest[];
+  initialBloodGroup?: BloodGroup;
+  initialComponent?: BloodComponent;
   onBack: () => void;
   onChanged: () => void;
   onContactFacility: (facility: Facility) => void;
@@ -46,13 +48,17 @@ export const AshaBloodView: React.FC<AshaBloodViewProps> = ({
   inventory,
   cases,
   requests,
+  initialBloodGroup,
+  initialComponent,
   onBack,
   onChanged,
   onContactFacility,
 }) => {
   const [district, setDistrict] = useState(actor.district || DEMO_DISTRICT);
-  const [bloodGroup, setBloodGroup] = useState<BloodGroup>('O-');
-  const [component, setComponent] = useState<BloodComponent>('packed_red_cells');
+  const [bloodGroup, setBloodGroup] = useState<BloodGroup>(initialBloodGroup ?? 'O-');
+  const [component, setComponent] = useState<BloodComponent>(
+    initialComponent ?? 'packed_red_cells'
+  );
 
   const hospitals = facilities
     .filter((f) => f.facility_type === 'hospital' && f.district === district)

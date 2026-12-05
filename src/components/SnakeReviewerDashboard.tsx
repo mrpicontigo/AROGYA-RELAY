@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, Sparkles, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Camera, Sparkles, CheckCircle2, AlertTriangle, Users } from 'lucide-react';
 import {
   COMMON_SNAKE_SPECIES,
   CaseRecord,
   Profile,
   SnakePhotoReview,
+  SnakeWitnessObservation,
 } from '../types/domain';
 import {
   publishSnakeReview,
   requestAiSuggestionForReview,
   resolveSnakePhotoUrl,
+  rankSnakeWitnessMatches,
 } from '../services/relayStore';
 import { formatClockTime, formatTimeAgo } from '../utils/format';
 
@@ -17,6 +19,7 @@ interface SnakeReviewerDashboardProps {
   actor: Profile;
   cases: CaseRecord[];
   reviews: SnakePhotoReview[];
+  witnessObservations: SnakeWitnessObservation[];
   onChanged: () => void;
 }
 
@@ -54,6 +57,7 @@ export const SnakeReviewerDashboard: React.FC<SnakeReviewerDashboardProps> = ({
   actor,
   cases,
   reviews,
+  witnessObservations,
   onChanged,
 }) => {
   const [resultByReview, setResultByReview] = useState<Record<string, string>>({});
@@ -74,13 +78,8 @@ export const SnakeReviewerDashboard: React.FC<SnakeReviewerDashboardProps> = ({
     setStatusMsg(null);
     setBusyId(rev.id);
     try {
-      const updated = await requestAiSuggestionForReview(rev.id, actor);
-      if (updated.ai_suggestion && !resultByReview[rev.id]) {
-        setResultByReview((prev) => ({
-          ...prev,
-          [rev.id]: updated.ai_suggestion ?? '',
-        }));
-      }
+      await requestAiSuggestionForReview(rev.id, actor);
+      setStatusMsg('Suggestion requested. Review the photo independently and enter your own assessment before publishing.');
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not fetch suggestion');
@@ -143,6 +142,124 @@ export const SnakeReviewerDashboard: React.FC<SnakeReviewerDashboardProps> = ({
           {statusMsg}
         </div>
       ) : null}
+
+      <section className="rounded-2xl border border-violet-200 bg-violet-50/60 p-4">
+        <div className="flex items-start gap-2.5">
+          <Users className="mt-0.5 h-5 w-5 shrink-0 text-violet-700" />
+          <div>
+            <h3 className="text-base font-bold text-slate-900">
+              Unverified Witness Reference Reports
+            </h3>
+            <p className="mt-1 text-xs text-violet-950">
+              These reports are combined only as possible reference matches. They are not diagnoses,
+              not probability estimates, and must never determine treatment or hospital eligibility.
+            </p>
+          </div>
+        </div>
+
+        {witnessObservations.length === 0 ? (
+          <p className="mt-3 rounded-xl border border-violet-100 bg-white p-3 text-xs text-slate-600">
+            No independent witness observations submitted.
+          </p>
+        ) : (
+          <div className="mt-3 space-y-3">
+            {cases
+              .filter(
+                (caseRecord) =>
+                  caseRecord.case_type === 'snakebite' &&
+                  witnessObservations.some(
+                    (observation) => observation.case_id === caseRecord.id
+                  )
+              )
+              .map((caseRecord) => {
+                const observations = witnessObservations
+                  .filter((observation) => observation.case_id === caseRecord.id)
+                  .sort(
+                    (a, b) =>
+                      new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+                  );
+                const matches = rankSnakeWitnessMatches(observations);
+                return (
+                  <div
+                    key={caseRecord.id}
+                    className="rounded-xl border border-violet-100 bg-white p-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-bold text-violet-900">
+                          {caseRecord.case_code}
+                        </span>
+                        <h4 className="mt-1 text-sm font-bold text-slate-900">
+                          {caseRecord.village_or_landmark}
+                        </h4>
+                      </div>
+                      <span className="text-xs font-semibold text-slate-600">
+                        {observations.length} / 5 submitted
+                      </span>
+                    </div>
+
+                    {matches.length > 0 ? (
+                      <div className="mt-3">
+                        <p className="text-xs font-bold text-slate-800">
+                          Combined possible matches (unverified)
+                        </p>
+                        <ol className="mt-2 space-y-2">
+                          {matches.map((match, index) => (
+                            <li
+                              key={match.species}
+                              className="rounded-lg border border-amber-200 bg-amber-50 p-2.5"
+                            >
+                              <p className="text-sm font-bold text-slate-900">
+                                {index + 1}. {match.species}
+                              </p>
+                              <p className="mt-1 text-[11px] text-slate-700">
+                                {match.basis} This is a witness-selection count, not a probability.
+                              </p>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    ) : (
+                      <p className="mt-3 rounded-lg bg-slate-100 p-2.5 text-xs font-semibold text-slate-700">
+                        Evidence is insufficient for a possible-match list.
+                      </p>
+                    )}
+
+                    <div className="mt-3 border-t border-slate-200 pt-3">
+                      <p className="text-xs font-bold text-slate-800">
+                        Individual observations retained
+                      </p>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {observations.map((observation) => (
+                          <div
+                            key={observation.id}
+                            className="rounded-lg border border-slate-200 bg-slate-50 p-2.5"
+                          >
+                            <p className="text-xs font-bold text-slate-900">
+                              {observation.witness_label}
+                            </p>
+                            <p className="mt-1 text-xs font-semibold text-violet-900">
+                              {observation.status === 'species_match'
+                                ? observation.selected_species
+                                : observation.status === 'not_sure'
+                                  ? 'Not sure'
+                                  : 'None of these'}
+                            </p>
+                            {observation.observation_note ? (
+                              <p className="mt-1 text-[11px] text-slate-700">
+                                Visible features: {observation.observation_note}
+                              </p>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        )}
+      </section>
 
       {sortedReviews.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
@@ -292,8 +409,8 @@ export const SnakeReviewerDashboard: React.FC<SnakeReviewerDashboardProps> = ({
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   {rev.published_to_asha
-                    ? 'Update Published Result'
-                    : 'Approve & Publish Identification to ASHA'}
+                    ? `Update Published: "${currentResult.trim() || 'Unable to identify'}"`
+                    : `Approve & Publish "${currentResult.trim() || 'Unable to identify'}" to ASHA`}
                 </button>
               </div>
             </div>

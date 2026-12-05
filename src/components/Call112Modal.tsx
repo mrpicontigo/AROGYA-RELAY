@@ -23,8 +23,12 @@ export const Call112Modal: React.FC<Call112ModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="call-112-title"
+      onClick={onClose}
     >
-      <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
+      <div
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-700">

@@ -11,6 +11,9 @@ import {
   InventoryItem,
   Profile,
   SnakePhotoReview,
+  SnakeWitnessObservation,
+  SnakeWitnessStatus,
+  UserRole,
 } from '../types/domain';
 import { generateCaseCode } from '../utils/format';
 
@@ -103,12 +106,32 @@ export interface PublishSnakeReviewInput {
   actor: Profile;
 }
 
+export interface SubmitSnakeWitnessObservationInput {
+  caseId: string;
+  witnessLabel: string;
+  status: SnakeWitnessStatus;
+  selectedSpeciesId?: string;
+  selectedSpecies?: string;
+  observationNote: string;
+  actor: Profile;
+}
+
+export interface WitnessMatch {
+  species: string;
+  selections: number;
+  witnesses: string[];
+  basis: string;
+}
+
 function readLocalDataset(): AppDataset {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as AppDataset;
       if (parsed && Array.isArray(parsed.facilities) && Array.isArray(parsed.inventory)) {
+        if (!Array.isArray(parsed.snakeWitnessObservations)) {
+          parsed.snakeWitnessObservations = [];
+        }
         return parsed;
       }
     }
@@ -187,10 +210,13 @@ export async function resolveSnakePhotoUrl(storagePath: string): Promise<string 
   return data.signedUrl;
 }
 
-export async function fetchAppDataset(): Promise<AppDataset> {
+export async function fetchAppDataset(actorRole?: UserRole): Promise<AppDataset> {
   if (!isSupabaseConfigured || !supabase) {
     return readLocalDataset();
   }
+
+  const reviewTable =
+    actorRole === 'asha' ? 'asha_snake_reviews' : 'snake_photo_reviews';
 
   const [
     { data: facilities, error: facErr },
@@ -198,13 +224,15 @@ export async function fetchAppDataset(): Promise<AppDataset> {
     { data: cases, error: caseErr },
     { data: facilityRequests, error: reqErr },
     { data: snakePhotoReviews, error: revErr },
+    { data: snakeWitnessObservations, error: witnessErr },
     { data: profiles, error: profErr },
   ] = await Promise.all([
     supabase.from('facilities').select('*').order('distance_order', { ascending: true }),
     supabase.from('inventory').select('*').order('updated_at', { ascending: false }),
     supabase.from('cases').select('*').order('created_at', { ascending: false }),
     supabase.from('facility_requests').select('*').order('requested_at', { ascending: false }),
-    supabase.from('snake_photo_reviews').select('*').order('created_at', { ascending: false }),
+    supabase.from(reviewTable).select('*').order('created_at', { ascending: false }),
+    supabase.from('snake_witness_observations').select('*').order('created_at', { ascending: true }),
     supabase.from('profiles').select('*'),
   ]);
 
@@ -213,19 +241,193 @@ export async function fetchAppDataset(): Promise<AppDataset> {
   if (caseErr) throw new Error(caseErr.message);
   if (reqErr) throw new Error(reqErr.message);
   if (revErr) throw new Error(revErr.message);
+  if (witnessErr) throw new Error(witnessErr.message);
   if (profErr) throw new Error(profErr.message);
+
+  const normalizedReviews = ((snakePhotoReviews ?? []) as Partial<SnakePhotoReview>[]).map(
+    (rev) => ({
+      ai_suggestion: null,
+      ai_status: 'not_requested',
+      ai_is_simulated: false,
+      ai_is_unverified: true,
+      ai_suggested_at: null,
+      ...rev,
+    })
+  ) as SnakePhotoReview[];
+  const normalizedCases = ((cases ?? []) as Partial<CaseRecord>[]).map((caseRecord) => ({
+    handover_summary: null,
+    handover_mode: null,
+    handover_generated_at: null,
+    ...caseRecord,
+  })) as CaseRecord[];
 
   return {
     facilities: (facilities ?? []) as Facility[],
     inventory: (inventory ?? []) as InventoryItem[],
-    cases: (cases ?? []) as CaseRecord[],
+    cases: normalizedCases,
     facilityRequests: (facilityRequests ?? []) as FacilityRequest[],
-    snakePhotoReviews: (snakePhotoReviews ?? []) as SnakePhotoReview[],
+    snakePhotoReviews: normalizedReviews,
+    snakeWitnessObservations: (snakeWitnessObservations ?? []) as SnakeWitnessObservation[],
     profiles: (profiles ?? []) as Profile[],
   };
 }
 
+export function buildSnakeHandoverFallback(
+  caseRecord: CaseRecord,
+  observations: SnakeWitnessObservation[]
+): string {
+  const originalNote = caseRecord.case_note.trim();
+  const witnessLines = observations.map((observation) => {
+    const response =
+      observation.status === 'species_match'
+        ? `possible reference selected: ${observation.selected_species ?? 'selection not recorded'}`
+        : observation.status === 'not_sure'
+          ? 'not sure'
+          : 'none of these';
+    const note = observation.observation_note.trim();
+    return `${observation.witness_label}: ${response}${note ? `; visible features noted: ${note}` : ''}`;
+  });
+
+  const lines = [
+    `Snakebite handover — ${caseRecord.case_code}, ${caseRecord.village_or_landmark}, ${caseRecord.district} district.`,
+    `Case information entered: ${originalNote || 'No short case note was entered.'}`,
+    observations.length
+      ? `Witness observations (${observations.length}/5): ${witnessLines.join(' | ')}. Disagreements and uncertainty are retained; these are unverified witness reports, not identification.`
+      : 'Witness observations: None submitted. Missing: independent witness observations.',
+    'Reference photo: No status is inferred here; any photo or witness information remains separate from the emergency request.',
+    'This non-AI summary is not a diagnosis and gives no treatment, severity, or hospital-routing recommendation.',
+  ];
+  return lines.join(' ');
+}
+
+export async function generateSnakeHandover(
+  caseId: string,
+  actor: Profile
+): Promise<CaseRecord> {
+  if (actor.role !== 'asha' && actor.role !== 'snake_reviewer' && actor.role !== 'hospital_staff') {
+    throw new Error('Only ASHA, hospital staff, and snake reviewers may view this handover.');
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    const dataset = readLocalDataset();
+    const caseRecord = dataset.cases.find((item) => item.id === caseId);
+    if (!caseRecord) throw new Error('Snakebite case not found');
+    const observations = dataset.snakeWitnessObservations
+      .filter((item) => item.case_id === caseId)
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    const nowIso = new Date().toISOString();
+    const updated: CaseRecord = {
+      ...caseRecord,
+      handover_summary: buildSnakeHandoverFallback(caseRecord, observations),
+      handover_mode: 'fallback',
+      handover_generated_at: nowIso,
+      updated_at: nowIso,
+    };
+    dataset.cases = dataset.cases.map((item) => (item.id === caseId ? updated : item));
+    writeLocalDataset(dataset);
+    return updated;
+  }
+
+  const { data, error } = await supabase.functions.invoke('generate-snake-handover', {
+    body: { caseId },
+  });
+  if (error) throw new Error(error.message);
+  if (!data?.case) throw new Error('No handover returned');
+  return data.case as CaseRecord;
+}
+
+export function rankSnakeWitnessMatches(
+  observations: SnakeWitnessObservation[]
+): WitnessMatch[] {
+  const speciesSelections = new Map<string, string[]>();
+  for (const observation of observations) {
+    if (observation.status !== 'species_match' || !observation.selected_species) continue;
+    const witnesses = speciesSelections.get(observation.selected_species) ?? [];
+    witnesses.push(observation.witness_label);
+    speciesSelections.set(observation.selected_species, witnesses);
+  }
+
+  return [...speciesSelections.entries()]
+    .map(([species, witnesses]) => ({
+      species,
+      selections: witnesses.length,
+      witnesses,
+      basis: `Selected independently by ${witnesses.length} of ${observations.length} submitted witness${observations.length === 1 ? '' : 'es'}.`,
+    }))
+    .sort((a, b) => b.selections - a.selections || a.species.localeCompare(b.species))
+    .slice(0, 5);
+}
+
+export async function submitSnakeWitnessObservation(
+  input: SubmitSnakeWitnessObservationInput
+): Promise<SnakeWitnessObservation> {
+  if (input.actor.role !== 'asha') {
+    throw new Error('Only an ASHA worker can submit witness observations.');
+  }
+  if (input.status === 'species_match' && (!input.selectedSpeciesId || !input.selectedSpecies)) {
+    throw new Error('Choose a reference match or select “Not sure” or “None of these.”');
+  }
+
+  const nowIso = new Date().toISOString();
+  if (!isSupabaseConfigured || !supabase) {
+    const dataset = readLocalDataset();
+    const caseRecord = dataset.cases.find((item) => item.id === input.caseId);
+    if (!caseRecord) throw new Error('Snakebite case not found');
+    if (caseRecord.created_by !== input.actor.id && caseRecord.assigned_asha_id !== input.actor.id) {
+      throw new Error('Not authorized for this case.');
+    }
+
+    const existing = dataset.snakeWitnessObservations.filter((item) => item.case_id === input.caseId);
+    if (existing.length >= 5) throw new Error('At most five witness observations can be submitted.');
+    if (existing.some((item) => item.witness_label === input.witnessLabel)) {
+      throw new Error('This witness observation has already been submitted.');
+    }
+
+    const record: SnakeWitnessObservation = {
+      id: crypto.randomUUID(),
+      case_id: input.caseId,
+      witness_label: input.witnessLabel,
+      status: input.status,
+      selected_species_id:
+        input.status === 'species_match' ? input.selectedSpeciesId ?? null : null,
+      selected_species:
+        input.status === 'species_match' ? input.selectedSpecies ?? null : null,
+      observation_note: input.observationNote.trim(),
+      submitted_by: input.actor.id,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    dataset.snakeWitnessObservations = [record, ...dataset.snakeWitnessObservations];
+    writeLocalDataset(dataset);
+    return record;
+  }
+
+  const { data, error } = await supabase
+    .from('snake_witness_observations')
+    .insert({
+      case_id: input.caseId,
+      witness_label: input.witnessLabel,
+      status: input.status,
+      selected_species_id:
+        input.status === 'species_match' ? input.selectedSpeciesId ?? null : null,
+      selected_species:
+        input.status === 'species_match' ? input.selectedSpecies ?? null : null,
+      observation_note: input.observationNote.trim(),
+      submitted_by: input.actor.id,
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message || 'Could not submit witness observation');
+  }
+  return data as SnakeWitnessObservation;
+}
+
 export async function createSnakebiteCase(input: CreateSnakebiteCaseInput): Promise<CaseRecord> {
+  if (!input.villageOrLandmark.trim()) {
+    throw new Error('Please enter a village or landmark.');
+  }
   const nowIso = new Date().toISOString();
   if (!isSupabaseConfigured || !supabase) {
     const dataset = readLocalDataset();
@@ -243,6 +445,9 @@ export async function createSnakebiteCase(input: CreateSnakebiteCaseInput): Prom
       requested_component: null,
       requested_units: null,
       status: 'open',
+      handover_summary: null,
+      handover_mode: null,
+      handover_generated_at: null,
       created_at: nowIso,
       updated_at: nowIso,
     };
@@ -271,6 +476,9 @@ export async function createSnakebiteCase(input: CreateSnakebiteCaseInput): Prom
 }
 
 export async function createBloodCase(input: CreateBloodCaseInput): Promise<CaseRecord> {
+  if (!input.villageOrLandmark.trim()) {
+    throw new Error('Please enter a village or landmark.');
+  }
   const nowIso = new Date().toISOString();
   if (!isSupabaseConfigured || !supabase) {
     const dataset = readLocalDataset();
@@ -288,6 +496,9 @@ export async function createBloodCase(input: CreateBloodCaseInput): Promise<Case
       requested_component: input.component,
       requested_units: input.units,
       status: 'open',
+      handover_summary: null,
+      handover_mode: null,
+      handover_generated_at: null,
       created_at: nowIso,
       updated_at: nowIso,
     };
@@ -613,7 +824,17 @@ export async function respondToHospitalConfirmation(
     .single();
 
   if (error || !data) throw new Error(error?.message || 'Could not update confirmation');
-  return data as FacilityRequest;
+  const updatedReq = data as FacilityRequest;
+  if (input.decision === 'confirmed') {
+    await supabase
+      .from('cases')
+      .update({
+        treating_hospital_id: updatedReq.target_facility_id,
+        status: 'coordinating',
+      })
+      .eq('id', updatedReq.case_id);
+  }
+  return updatedReq;
 }
 
 export async function submitBloodSupplyRequest(
@@ -681,6 +902,13 @@ export async function submitBloodSupplyRequest(
     .single();
 
   if (error || !data) throw new Error(error?.message || 'Could not submit blood request');
+  await supabase
+    .from('cases')
+    .update({
+      treating_hospital_id: input.requestingHospitalId,
+      status: 'coordinating',
+    })
+    .eq('id', input.caseId);
   return data as FacilityRequest;
 }
 
@@ -689,6 +917,14 @@ export async function respondToBloodRequest(
 ): Promise<FacilityRequest> {
   if (input.actor.role !== 'blood_centre_staff' || !input.actor.facility_id) {
     throw new Error('Only authorized blood-centre staff can respond.');
+  }
+  if (
+    input.decision === 'confirmed' &&
+    (input.confirmedUnits === null || input.confirmedUnits <= 0)
+  ) {
+    throw new Error(
+      'Confirmed units must be at least 1. Use Decline if no units can be supplied.'
+    );
   }
   const nowIso = new Date().toISOString();
 

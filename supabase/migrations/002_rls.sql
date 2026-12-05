@@ -329,9 +329,10 @@ create policy "snake_reviews_update_reviewer"
   using (public.current_user_role() = 'snake_reviewer')
   with check (public.current_user_role() = 'snake_reviewer');
 
--- Guard: Prevent ASHA from reading ai_suggestion before/without reviewer role via secure view or trigger
--- Note: In addition to UI separation, expose a helper view for ASHA that omits AI suggestion fields.
-create or replace view public.asha_snake_reviews as
+-- Guard: Expose a security-invoker view for ASHA that omits AI suggestion fields
+-- and hides reviewer_result until published_to_asha = true.
+create or replace view public.asha_snake_reviews
+with (security_invoker = true) as
 select
   id,
   case_id,
@@ -342,8 +343,10 @@ select
   case when published_to_asha then reviewer_note else null end as reviewer_note,
   review_status,
   published_to_asha,
+  reviewed_by,
   reviewed_at,
-  created_at
+  created_at,
+  updated_at
 from public.snake_photo_reviews;
 
 -- PRIVATE STORAGE BUCKET FOR SNAKE PHOTOS

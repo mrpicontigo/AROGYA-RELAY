@@ -13,6 +13,12 @@ import {
   respondToHospitalConfirmation,
   submitBloodSupplyRequest,
   submitSnakePhoto,
+  submitSnakeWitnessObservation,
+  rankSnakeWitnessMatches,
+  buildSnakeHandoverFallback,
+  generateSnakeHandover,
+  updateBloodStock,
+  updateHospitalAntivenomStock,
 } from './relayStore';
 
 function setupMemoryStorage() {
@@ -198,5 +204,258 @@ describe('Arogya Relay Demo MVP Flows', () => {
         i.component === 'packed_red_cells'
     );
     expect(rourkelaInv?.units_reported).toBe(5);
+  });
+
+  it('Creates a no-invention handover fallback and preserves original case information', async () => {
+    const sbCase = await createSnakebiteCase({
+      district: 'Sundargarh',
+      villageOrLandmark: 'Kutra Bazar',
+      caseNote: 'Adult reported bitten near the field',
+      actor: asha,
+    });
+
+    await submitSnakeWitnessObservation({
+      caseId: sbCase.id,
+      witnessLabel: 'Witness 1',
+      status: 'species_match',
+      selectedSpeciesId: 'spectacled-cobra',
+      selectedSpecies: 'Spectacled Cobra (Naja naja)',
+      observationNote: 'Hood marking seen',
+      actor: asha,
+    });
+    await submitSnakeWitnessObservation({
+      caseId: sbCase.id,
+      witnessLabel: 'Witness 2',
+      status: 'none_of_these',
+      observationNote: 'Dark body',
+      actor: asha,
+    });
+
+    const data = await fetchAppDataset();
+    const observations = data.snakeWitnessObservations.filter(
+      (observation) => observation.case_id === sbCase.id
+    );
+    const fallback = buildSnakeHandoverFallback(sbCase, observations);
+    expect(fallback).toContain('Adult reported bitten near the field');
+    expect(fallback).toContain('Witness 1');
+    expect(fallback).toContain('Witness 2');
+    expect(fallback).toContain('none of these');
+    expect(fallback).toContain('unverified witness reports');
+    expect(fallback).not.toMatch(/probability|diagnosis confirmed|must receive/i);
+
+    const generated = await generateSnakeHandover(sbCase.id, asha);
+    expect(generated.handover_mode).toBe('fallback');
+    expect(generated.handover_summary).toContain('Case information entered');
+  });
+
+  it('Stores up to five independent witness observations and ranks only submitted matches', async () => {
+    const sbCase = await createSnakebiteCase({
+      district: 'Sundargarh',
+      villageOrLandmark: 'Kutra Bazar',
+      caseNote: 'No safe photo available',
+      actor: asha,
+    });
+
+    await submitSnakeWitnessObservation({
+      caseId: sbCase.id,
+      witnessLabel: 'Witness 1',
+      status: 'species_match',
+      selectedSpeciesId: 'spectacled-cobra',
+      selectedSpecies: 'Spectacled Cobra (Naja naja)',
+      observationNote: 'Hood marking seen',
+      actor: asha,
+    });
+    await submitSnakeWitnessObservation({
+      caseId: sbCase.id,
+      witnessLabel: 'Witness 2',
+      status: 'species_match',
+      selectedSpeciesId: 'spectacled-cobra',
+      selectedSpecies: 'Spectacled Cobra (Naja naja)',
+      observationNote: 'Broad hood',
+      actor: asha,
+    });
+    await submitSnakeWitnessObservation({
+      caseId: sbCase.id,
+      witnessLabel: 'Witness 3',
+      status: 'species_match',
+      selectedSpeciesId: 'rat-snake',
+      selectedSpecies: 'Non-venomous Rat Snake (Ptyas mucosa)',
+      observationNote: 'Long and slender',
+      actor: asha,
+    });
+    await submitSnakeWitnessObservation({
+      caseId: sbCase.id,
+      witnessLabel: 'Witness 4',
+      status: 'not_sure',
+      observationNote: 'Could not see markings',
+      actor: asha,
+    });
+    await submitSnakeWitnessObservation({
+      caseId: sbCase.id,
+      witnessLabel: 'Witness 5',
+      status: 'none_of_these',
+      observationNote: 'No matching reference',
+      actor: asha,
+    });
+
+    await expect(
+      submitSnakeWitnessObservation({
+        caseId: sbCase.id,
+        witnessLabel: 'Witness 6',
+        status: 'not_sure',
+        observationNote: '',
+        actor: asha,
+      })
+    ).rejects.toThrow(/five/i);
+
+    await expect(
+      submitSnakeWitnessObservation({
+        caseId: sbCase.id,
+        witnessLabel: 'Witness 6',
+        status: 'species_match',
+        selectedSpeciesId: 'spectacled-cobra',
+        selectedSpecies: '',
+        observationNote: '',
+        actor: reviewer,
+      })
+    ).rejects.toThrow(/ASHA/i);
+
+    const data = await fetchAppDataset();
+    const observations = data.snakeWitnessObservations.filter(
+      (observation) => observation.case_id === sbCase.id
+    );
+    expect(observations).toHaveLength(5);
+
+    const matches = rankSnakeWitnessMatches(observations);
+    expect(matches).toHaveLength(2);
+    expect(matches[0].species).toBe('Spectacled Cobra (Naja naja)');
+    expect(matches[0].selections).toBe(2);
+    expect(matches[0].basis).toContain('2 of 5');
+
+    const insufficient = rankSnakeWitnessMatches([
+      {
+        id: 'one',
+        case_id: sbCase.id,
+        witness_label: 'Witness 1',
+        status: 'not_sure',
+        selected_species_id: null,
+        selected_species: null,
+        observation_note: '',
+        submitted_by: asha.id,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ]);
+    expect(insufficient).toHaveLength(0);
+  });
+
+  it('Enforces safety acknowledgment, role/facility permissions, and non-zero confirmed blood units', async () => {
+    const sbCase = await createSnakebiteCase({
+      district: 'Sundargarh',
+      villageOrLandmark: 'Kutra Haat',
+      caseNote: '',
+      actor: asha,
+    });
+
+    // Cannot submit snake photo without safety acknowledgement
+    await expect(
+      submitSnakePhoto({
+        caseId: sbCase.id,
+        samplePhotoId: 'sample-krait',
+        safetyAcknowledged: false,
+        actor: asha,
+      })
+    ).rejects.toThrow(/safely/i);
+
+    const review = await submitSnakePhoto({
+      caseId: sbCase.id,
+      samplePhotoId: 'sample-unclear',
+      safetyAcknowledged: true,
+      actor: asha,
+    });
+
+    // Non-reviewer cannot request AI suggestion or publish review
+    await expect(requestAiSuggestionForReview(review.id, asha)).rejects.toThrow(/snake reviewer/i);
+    await expect(
+      publishSnakeReview({
+        reviewId: review.id,
+        reviewerResult: 'Unable to identify',
+        reviewerNote: '',
+        actor: hospKutra,
+      })
+    ).rejects.toThrow(/snake reviewer/i);
+
+    // Hospital staff cannot update another hospital's antivenom stock
+    await expect(
+      updateHospitalAntivenomStock({
+        facilityId: hospRajgangpur.facility_id!,
+        available: false,
+        vialsReported: 0,
+        receivingCapable: false,
+        note: 'Unauthorized',
+        actor: hospKutra,
+      })
+    ).rejects.toThrow(/own hospital/i);
+
+    // Blood centre staff can update own stock, cannot update another centre's stock
+    await updateBloodStock({
+      facilityId: bcSundargarh.facility_id!,
+      bloodGroup: 'O-',
+      component: 'packed_red_cells',
+      unitsReported: 4,
+      available: true,
+      note: 'Updated count',
+      actor: bcSundargarh,
+    });
+    const afterStock = await fetchAppDataset();
+    const updatedInv = afterStock.inventory.find(
+      (i) =>
+        i.facility_id === bcSundargarh.facility_id &&
+        i.blood_group === 'O-' &&
+        i.component === 'packed_red_cells'
+    );
+    expect(updatedInv?.units_reported).toBe(4);
+
+    await expect(
+      updateBloodStock({
+        facilityId: bcRourkela.facility_id!,
+        bloodGroup: 'O-',
+        component: 'packed_red_cells',
+        unitsReported: 0,
+        available: false,
+        note: 'Unauthorized',
+        actor: bcSundargarh,
+      })
+    ).rejects.toThrow(/own blood centre/i);
+
+    // Blood centre cannot confirm 0 units
+    const bloodCase = await createBloodCase({
+      district: 'Sundargarh',
+      villageOrLandmark: 'Kutra',
+      caseNote: '',
+      bloodGroup: 'O-',
+      component: 'packed_red_cells',
+      units: 1,
+      treatingHospitalId: hospKutra.facility_id,
+      actor: asha,
+    });
+    const req = await submitBloodSupplyRequest({
+      caseId: bloodCase.id,
+      targetBloodCentreId: bcSundargarh.facility_id!,
+      requestingHospitalId: hospKutra.facility_id!,
+      bloodGroup: 'O-',
+      component: 'packed_red_cells',
+      units: 1,
+      actor: hospKutra,
+    });
+    await expect(
+      respondToBloodRequest({
+        requestId: req.id,
+        decision: 'confirmed',
+        confirmedUnits: 0,
+        note: '',
+        actor: bcSundargarh,
+      })
+    ).rejects.toThrow(/at least 1/i);
   });
 });

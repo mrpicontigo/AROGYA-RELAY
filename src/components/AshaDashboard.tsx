@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
-import { ShieldAlert, Droplets, ChevronRight, Camera, Building2 } from 'lucide-react';
+import { ShieldAlert, Droplets, ChevronRight, Camera, Building2, ArrowLeft } from 'lucide-react';
 import {
+  BloodComponent,
+  BloodGroup,
   CaseRecord,
   Facility,
   FacilityRequest,
   InventoryItem,
   Profile,
   SnakePhotoReview,
+  SnakeWitnessObservation,
 } from '../types/domain';
 import { formatComponentLabel, formatTimeAgo } from '../utils/format';
 import { AshaSnakebiteView } from './AshaSnakebiteView';
@@ -20,11 +23,12 @@ interface AshaDashboardProps {
   cases: CaseRecord[];
   requests: FacilityRequest[];
   reviews: SnakePhotoReview[];
+  witnessObservations: SnakeWitnessObservation[];
   onChanged: () => void;
   onContactFacility: (facility: Facility) => void;
 }
 
-type AshaScreen = 'home' | 'snakebite' | 'blood';
+type AshaScreen = 'home' | 'snakebite' | 'blood' | 'animalbite';
 
 export const AshaDashboard: React.FC<AshaDashboardProps> = ({
   actor,
@@ -33,14 +37,44 @@ export const AshaDashboard: React.FC<AshaDashboardProps> = ({
   cases,
   requests,
   reviews,
+  witnessObservations,
   onChanged,
   onContactFacility,
 }) => {
   const [screen, setScreen] = useState<AshaScreen>('home');
   const [activeSnakeCaseId, setActiveSnakeCaseId] = useState<string | null>(null);
+  const [initialBloodFilter, setInitialBloodFilter] = useState<{
+    group?: BloodGroup;
+    component?: BloodComponent;
+  }>({});
 
   const activeSnakeCase =
     activeSnakeCaseId ? cases.find((c) => c.id === activeSnakeCaseId) ?? null : null;
+
+  if (screen === 'animalbite') {
+    const hospitals = facilities.filter((facility) =>
+      facility.facility_type === 'hospital' && facility.district === actor.district
+    ).sort((a, b) => a.distance_order - b.distance_order);
+    return (
+      <div className="space-y-4">
+        <button type="button" onClick={() => setScreen('home')} className="inline-flex min-h-[44px] items-center gap-2 font-semibold text-teal-800"><ArrowLeft className="h-4 w-4" /> Back</button>
+        <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4">
+          <h2 className="text-xl font-bold text-slate-900">Animal bite: find care</h2>
+          <p className="mt-2 text-sm text-slate-800">Seek medical care promptly after an animal bite or scratch. A clinician can assess whether rabies vaccination or other care is needed. Do not delay care while searching.</p>
+          <p className="mt-2 text-sm font-semibold text-amber-950">Vaccine availability is not tracked yet. Contact a facility to confirm availability; this list does not indicate that vaccines are in stock.</p>
+        </section>
+        <h3 className="font-bold text-slate-900">Hospitals in {actor.district}</h3>
+        {hospitals.length === 0 ? <p>No hospitals are listed for this district. Seek medical care without waiting for this list.</p> : hospitals.map((facility) => (
+          <div key={facility.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h4 className="font-bold text-slate-900">{facility.name}</h4>
+            <p className="mt-1 text-sm text-slate-600">{facility.block_or_area}</p>
+            <p className="mt-2 text-sm font-semibold text-amber-800">Vaccine availability: unknown</p>
+            <button type="button" onClick={() => onContactFacility(facility)} className="mt-3 min-h-[48px] w-full rounded-xl bg-teal-700 px-4 py-2 font-bold text-white sm:w-auto">Contact facility</button>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   if (screen === 'snakebite') {
     return (
@@ -50,6 +84,7 @@ export const AshaDashboard: React.FC<AshaDashboardProps> = ({
         facilities={facilities}
         requests={requests}
         reviews={reviews}
+        witnessObservations={witnessObservations}
         onCaseCreated={(created) => setActiveSnakeCaseId(created.id)}
         onBack={() => {
           setActiveSnakeCaseId(null);
@@ -69,7 +104,12 @@ export const AshaDashboard: React.FC<AshaDashboardProps> = ({
         inventory={inventory}
         cases={cases}
         requests={requests}
-        onBack={() => setScreen('home')}
+        initialBloodGroup={initialBloodFilter.group}
+        initialComponent={initialBloodFilter.component}
+        onBack={() => {
+          setInitialBloodFilter({});
+          setScreen('home');
+        }}
         onChanged={onChanged}
         onContactFacility={onContactFacility}
       />
@@ -114,6 +154,11 @@ export const AshaDashboard: React.FC<AshaDashboardProps> = ({
               Find antivenom hospitals immediately &amp; optional safe photo review
             </span>
           </div>
+        </button>
+
+        <button type="button" onClick={() => setScreen('animalbite')} className="flex min-h-[124px] flex-col justify-between rounded-2xl border-2 border-teal-400 bg-teal-50 p-5 text-left shadow-sm hover:border-teal-600">
+          <div className="flex items-center justify-between"><div className="flex h-12 w-12 items-center justify-center rounded-xl bg-teal-700 text-white"><ShieldAlert className="h-6 w-6" /></div><ChevronRight className="h-5 w-5 text-teal-800" /></div>
+          <div className="mt-3"><span className="block text-xl font-extrabold text-slate-900">Other Animal Bites</span><span className="mt-0.5 block text-xs font-medium text-slate-700">Find a hospital and ask about vaccine availability</span></div>
         </button>
 
         <button
@@ -167,6 +212,10 @@ export const AshaDashboard: React.FC<AshaDashboardProps> = ({
                     setActiveSnakeCaseId(c.id);
                     setScreen('snakebite');
                   } else {
+                    setInitialBloodFilter({
+                      group: c.requested_blood_group ?? undefined,
+                      component: c.requested_component ?? undefined,
+                    });
                     setScreen('blood');
                   }
                 }}

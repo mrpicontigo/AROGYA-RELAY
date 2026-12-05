@@ -184,7 +184,15 @@ export const BloodCentreDashboard: React.FC<BloodCentreDashboardProps> = ({
               );
               const defaultUnits =
                 unitsInput[req.id] ??
-                Math.min(req.requested_units ?? 1, matchingInv?.units_reported ?? req.requested_units ?? 1);
+                Math.max(
+                  1,
+                  Math.min(
+                    req.requested_units ?? 1,
+                    matchingInv?.units_reported && matchingInv.units_reported > 0
+                      ? matchingInv.units_reported
+                      : req.requested_units ?? 1
+                  )
+                );
 
               return (
                 <div
@@ -252,8 +260,9 @@ export const BloodCentreDashboard: React.FC<BloodCentreDashboardProps> = ({
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <button
                           type="button"
+                          disabled={defaultUnits <= 0}
                           onClick={() => void handleRespond(req, 'confirmed')}
-                          className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700"
+                          className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           <CheckCircle2 className="h-4 w-4" />
                           Confirm {defaultUnits} Unit(s)

@@ -76,6 +76,8 @@ export interface Facility {
   receiving_capable: boolean;
   antivenom_updated_at: string | null;
   distance_order: number;
+  latitude?: number | null;
+  longitude?: number | null;
   updated_at: string;
 }
 
@@ -116,6 +118,9 @@ export interface CaseRecord {
   requested_component: BloodComponent | null;
   requested_units: number | null;
   status: CaseStatus;
+  handover_summary: string | null;
+  handover_mode: 'ai' | 'fallback' | null;
+  handover_generated_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -169,7 +174,23 @@ export interface AppDataset {
   cases: CaseRecord[];
   facilityRequests: FacilityRequest[];
   snakePhotoReviews: SnakePhotoReview[];
+  snakeWitnessObservations: SnakeWitnessObservation[];
   profiles: Profile[];
+}
+
+export type SnakeWitnessStatus = 'species_match' | 'not_sure' | 'none_of_these';
+
+export interface SnakeWitnessObservation {
+  id: string;
+  case_id: string;
+  witness_label: string;
+  status: SnakeWitnessStatus;
+  selected_species_id: string | null;
+  selected_species: string | null;
+  observation_note: string;
+  submitted_by: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface BloodSearchResult {

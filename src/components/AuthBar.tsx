@@ -19,6 +19,15 @@ const ROLE_LABELS: Record<UserRole, string> = {
   snake_reviewer: 'Snake Reviewer',
 };
 
+const DEMO_SHORT_LABELS: Record<string, string> = {
+  'demo-asha-1': 'ASHA (Kutra)',
+  'demo-hosp-kutra': 'Hosp: CHC Kutra',
+  'demo-hosp-rajgangpur': 'Hosp: SDH Rajgangpur',
+  'demo-bc-sundargarh': 'Blood: Sundargarh',
+  'demo-bc-rourkela': 'Blood: Rourkela',
+  'demo-reviewer-1': 'Snake Reviewer',
+};
+
 export const AuthBar: React.FC<AuthBarProps> = ({
   currentUser,
   onSelectDemoUser,
@@ -47,21 +56,22 @@ export const AuthBar: React.FC<AuthBarProps> = ({
   if (!isSupabaseConfigured) {
     return (
       <section className="border-b border-amber-200 bg-amber-50/90">
-        <div className="mx-auto max-w-4xl px-3 py-3 sm:px-4">
+        <div className="mx-auto max-w-5xl px-3 py-2.5 sm:px-5 sm:py-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-2 text-xs text-amber-950">
+            <div className="flex min-w-0 items-start gap-2 text-xs text-amber-950">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-              <div>
+              <div className="min-w-0">
                 <span className="font-bold">Local Demo Mode (No Supabase credentials):</span>{' '}
                 Live sync works across tabs in this browser. Cross-device real-time updates and
-                database RLS require Supabase credentials in <code className="rounded bg-amber-100 px-1">.env</code>.
+                database RLS require Supabase credentials in{' '}
+                <code className="rounded bg-amber-100 px-1">.env</code>.
               </div>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => window.open(window.location.href, '_blank')}
-                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 Open 2nd Tab
@@ -69,7 +79,7 @@ export const AuthBar: React.FC<AuthBarProps> = ({
               <button
                 type="button"
                 onClick={onResetDemoData}
-                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset Demo
@@ -77,8 +87,37 @@ export const AuthBar: React.FC<AuthBarProps> = ({
             </div>
           </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs font-semibold text-slate-600">Demo Account:</span>
+          {/* Mobile: compact single-row role selector so main actions stay above the fold */}
+          <div className="mt-2.5 flex items-center gap-2 sm:hidden">
+            <label htmlFor="mobile-demo-role" className="shrink-0 text-xs font-semibold text-slate-700">
+              Account:
+            </label>
+            <select
+              id="mobile-demo-role"
+              value={currentUser?.id ?? ''}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (!val) {
+                  onSelectDemoUser(null);
+                  return;
+                }
+                const found = DEMO_PROFILES.find((p) => p.id === val) ?? null;
+                onSelectDemoUser(found);
+              }}
+              className="min-h-[44px] w-full min-w-0 rounded-xl border border-amber-300 bg-white px-3 py-2 text-base font-semibold text-slate-900 focus:border-teal-600 focus:outline-none"
+            >
+              {DEMO_PROFILES.map((profile) => (
+                <option key={profile.id} value={profile.id}>
+                  {DEMO_SHORT_LABELS[profile.id] ?? profile.full_name}
+                </option>
+              ))}
+              <option value="">Signed Out (Test 112)</option>
+            </select>
+          </div>
+
+          {/* Tablet/Laptop: 1-tap role switcher pills */}
+          <div className="mt-2.5 hidden flex-wrap items-center gap-1.5 sm:flex">
+            <span className="mr-1 text-xs font-semibold text-slate-600">Switch Demo Role:</span>
             {DEMO_PROFILES.map((profile) => {
               const active = currentUser?.id === profile.id;
               return (
@@ -86,17 +125,13 @@ export const AuthBar: React.FC<AuthBarProps> = ({
                   key={profile.id}
                   type="button"
                   onClick={() => onSelectDemoUser(profile)}
-                  className={`min-h-[36px] rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  className={`min-h-[44px] rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     active
                       ? 'bg-teal-700 text-white shadow-sm'
                       : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  {profile.full_name.split(' (')[0]} · {ROLE_LABELS[profile.role]}
-                  {profile.id === 'demo-hosp-rajgangpur' ? ' (SDH Rajgangpur)' : ''}
-                  {profile.id === 'demo-hosp-kutra' ? ' (CHC Kutra)' : ''}
-                  {profile.id === 'demo-bc-sundargarh' ? ' (Sundargarh)' : ''}
-                  {profile.id === 'demo-bc-rourkela' ? ' (Rourkela)' : ''}
+                  {DEMO_SHORT_LABELS[profile.id] ?? `${profile.full_name} · ${ROLE_LABELS[profile.role]}`}
                 </button>
               );
             })}
@@ -104,7 +139,7 @@ export const AuthBar: React.FC<AuthBarProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectDemoUser(null)}
-                className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
               >
                 Sign Out
               </button>
@@ -119,10 +154,10 @@ export const AuthBar: React.FC<AuthBarProps> = ({
   if (currentUser) {
     return (
       <section className="border-b border-teal-100 bg-teal-50/70">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
-          <div className="flex items-center gap-2 text-xs text-teal-950">
-            <UserCheck className="h-4 w-4 text-teal-700" />
-            <span className="font-bold">{currentUser.full_name}</span>
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-teal-950">
+            <UserCheck className="h-4 w-4 shrink-0 text-teal-700" />
+            <span className="truncate font-bold">{currentUser.full_name}</span>
             <span className="rounded-full bg-teal-100 px-2 py-0.5 font-semibold text-teal-800">
               {ROLE_LABELS[currentUser.role]}
             </span>
@@ -131,7 +166,7 @@ export const AuthBar: React.FC<AuthBarProps> = ({
           <button
             type="button"
             onClick={() => void onSignOut()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sign Out
@@ -162,7 +197,7 @@ export const AuthBar: React.FC<AuthBarProps> = ({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="asha.kutra@arogyarelay.demo"
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-teal-600 focus:outline-none"
+              className="mt-1 min-h-[46px] w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base focus:border-teal-600 focus:outline-none sm:text-sm"
             />
           </div>
           <div>
@@ -173,7 +208,7 @@ export const AuthBar: React.FC<AuthBarProps> = ({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-teal-600 focus:outline-none"
+              className="mt-1 min-h-[46px] w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base focus:border-teal-600 focus:outline-none sm:text-sm"
             />
           </div>
           {authError ? (
@@ -200,7 +235,7 @@ export const AuthBar: React.FC<AuthBarProps> = ({
                 key={p.id}
                 type="button"
                 onClick={() => p.email && setEmail(p.email)}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                className="max-w-full truncate rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-[11px] font-medium text-slate-700 hover:bg-slate-100"
               >
                 {ROLE_LABELS[p.role]}: {p.email}
               </button>

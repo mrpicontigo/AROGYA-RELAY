@@ -408,5 +408,6 @@ export function createInitialDemoDataset(): AppDataset {
     cases: [],
     facilityRequests: [],
     snakePhotoReviews: [],
+    snakeWitnessObservations: [],
   };
 }

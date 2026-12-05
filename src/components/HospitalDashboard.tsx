@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Building2,
   Droplets,
@@ -19,6 +19,7 @@ import {
   FacilityRequest,
   InventoryItem,
   Profile,
+  SnakeWitnessObservation,
 } from '../types/domain';
 import {
   createBloodCase,
@@ -41,6 +42,7 @@ interface HospitalDashboardProps {
   inventory: InventoryItem[];
   cases: CaseRecord[];
   requests: FacilityRequest[];
+  witnessObservations: SnakeWitnessObservation[];
   onChanged: () => void;
 }
 
@@ -52,6 +54,7 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
   inventory,
   cases,
   requests,
+  witnessObservations,
   onChanged,
 }) => {
   const [tab, setTab] = useState<HospitalTab>('snakebite');
@@ -85,8 +88,23 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
   const [targetCentreId, setTargetCentreId] = useState<string>(bloodCentres[0]?.id ?? '');
 
   // Quick walk-in blood case creation from Hospital
+  const [showNewCaseForm, setShowNewCaseForm] = useState(false);
   const [newBloodVillage, setNewBloodVillage] = useState('');
   const [newBloodNote, setNewBloodNote] = useState('');
+
+  // Sync form fields when a live ASHA blood case arrives or selection changes
+  useEffect(() => {
+    if (hospitalBloodCases.length === 0) return;
+    const active =
+      hospitalBloodCases.find((c) => c.id === selectedCaseId) ?? hospitalBloodCases[0];
+    if (!active) return;
+    if (selectedCaseId !== active.id) {
+      setSelectedCaseId(active.id);
+    }
+    if (active.requested_blood_group) setBloodGroup(active.requested_blood_group);
+    if (active.requested_component) setComponent(active.requested_component);
+    if (active.requested_units) setUnits(active.requested_units);
+  }, [hospitalBloodCases, selectedCaseId]);
 
   // Own antivenom stock state
   const [asvAvailable, setAsvAvailable] = useState<boolean>(
@@ -265,7 +283,7 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
           <button
             type="button"
             onClick={() => setTab('snakebite')}
-            className={`min-h-[42px] rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               tab === 'snakebite'
                 ? 'bg-teal-700 text-white'
                 : 'bg-white text-slate-700 hover:bg-slate-100'
@@ -276,7 +294,7 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
           <button
             type="button"
             onClick={() => setTab('blood')}
-            className={`min-h-[42px] rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               tab === 'blood'
                 ? 'bg-rose-600 text-white'
                 : 'bg-white text-slate-700 hover:bg-slate-100'
@@ -287,7 +305,7 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
           <button
             type="button"
             onClick={() => setTab('stock')}
-            className={`min-h-[42px] rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               tab === 'stock'
                 ? 'bg-slate-900 text-white'
                 : 'bg-white text-slate-700 hover:bg-slate-100'
@@ -347,6 +365,39 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
                       </p>
                       {c?.case_note ? (
                         <p className="mt-0.5 text-sm text-slate-700">{c.case_note}</p>
+                      ) : null}
+                      {c ? (
+                        <div className="mt-2 rounded-xl border border-sky-200 bg-sky-50 p-2.5">
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-sky-900">
+                            Handover Summary
+                          </p>
+                          {c.handover_summary ? (
+                            <>
+                              <p className="mt-1 text-xs leading-relaxed text-slate-800">
+                                {c.handover_summary}
+                              </p>
+                              <p className="mt-1 text-[10px] font-semibold text-slate-600">
+                                {c.handover_mode === 'ai'
+                                  ? 'AI-assisted server summary'
+                                  : 'Non-AI fallback summary'}
+                              </p>
+                            </>
+                          ) : (
+                            <p className="mt-1 text-xs text-slate-700">
+                              Not generated yet. Original case: {c.village_or_landmark}; case note:{' '}
+                              {c.case_note || 'Missing'}
+                            </p>
+                          )}
+                          <p className="mt-1 text-[10px] text-slate-600">
+                            Witness observations:{' '}
+                            {witnessObservations.filter((observation) => observation.case_id === c.id)
+                              .length
+                              ? witnessObservations.filter(
+                                  (observation) => observation.case_id === c.id
+                                ).length
+                              : 'Missing'}
+                          </p>
+                        </div>
                       ) : null}
                     </div>
                     <StatusBadge status={req.status} />
@@ -445,24 +496,40 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
         <section className="space-y-4">
           {/* Submit a blood request */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex items-center gap-2">
-              <Droplets className="h-5 w-5 text-rose-600" />
-              <h3 className="text-base font-bold text-slate-900">
-                Submit Blood Request to Blood Centre
-              </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Droplets className="h-5 w-5 text-rose-600" />
+                <h3 className="text-base font-bold text-slate-900">
+                  Submit Blood Request to Blood Centre
+                </h3>
+              </div>
+              {hospitalBloodCases.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowNewCaseForm((prev) => !prev)}
+                  className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  {showNewCaseForm ? 'Cancel New Case' : '+ New Blood Case'}
+                </button>
+              ) : null}
             </div>
             <p className="mt-1 text-xs text-slate-600">
               Select an ASHA/hospital blood case, exact ABO/Rh group, component, units, and
               receiving blood centre.
             </p>
 
-            {hospitalBloodCases.length === 0 ? (
+            {hospitalBloodCases.length === 0 || showNewCaseForm ? (
               <form
-                onSubmit={handleCreateAndUseBloodCase}
+                onSubmit={(e) => {
+                  void handleCreateAndUseBloodCase(e);
+                  setShowNewCaseForm(false);
+                }}
                 className="mt-3 space-y-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3.5"
               >
                 <p className="text-xs font-bold text-slate-800">
-                  No active blood case yet — open one to link ASHA &amp; blood centre:
+                  {hospitalBloodCases.length === 0
+                    ? 'No active blood case yet — open one to link ASHA & blood centre:'
+                    : 'Open an additional urgent blood case for this hospital:'}
                 </p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <input
@@ -488,7 +555,9 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
                   Create Urgent Blood Case
                 </button>
               </form>
-            ) : (
+            ) : null}
+
+            {hospitalBloodCases.length > 0 ? (
               <div className="mt-3 space-y-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
@@ -596,7 +665,7 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
                   Submit Blood Request ({bloodGroup} {formatComponentLabel(component)} × {units})
                 </button>
               </div>
-            )}
+            ) : null}
           </div>
 
           {/* Outgoing Blood Requests & Live Responses */}
@@ -694,7 +763,7 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleMarkUnanswered(req.id)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                       >
                         <Clock className="h-3 w-3" />
                         Mark Unanswered (Demo)
@@ -734,6 +803,14 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
                           Request Next Centre
                         </button>
                       </div>
+                    </div>
+                  ) : isLatestForCase &&
+                    !caseHasConfirmed &&
+                    (req.status === 'declined' || req.status === 'unanswered') ? (
+                    <div className="mt-3 rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-900">
+                      <strong>No untried matching blood centres remain in {actor.district}.</strong>{' '}
+                      Contact blood centres directly by phone or escalate to adjacent district
+                      centres / 112.
                     </div>
                   ) : null}
                 </div>
