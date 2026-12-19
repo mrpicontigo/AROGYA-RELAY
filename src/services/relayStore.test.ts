@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+// Demo-flow tests must never connect to a configured hosted project.
+vi.mock('../lib/supabaseClient', () => ({ isSupabaseConfigured: false, supabase: null }));
 import { DEMO_PROFILES } from '../data/demoSeed';
 import {
   createBloodCase,

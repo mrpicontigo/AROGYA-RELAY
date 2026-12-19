@@ -28,6 +28,7 @@ import {
   formatTimeAgo,
 } from '../utils/format';
 import { StatusBadge } from './StatusBadge';
+import { DirectionsLink } from './DirectionsLink';
 
 interface AshaBloodViewProps {
   actor: Profile;
@@ -149,27 +150,29 @@ export const AshaBloodView: React.FC<AshaBloodViewProps> = ({
         Back to ASHA Home
       </button>
 
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start lg:gap-5">
+      <div className="min-w-0 space-y-4 lg:col-span-5">
       {/* Search Blood Centres */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
+      <section className="banner-blood rounded-2xl border border-rose-200 p-4 shadow-sm sm:p-5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-600 text-white shadow-sm">
             <Search className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Find Urgent Blood</h2>
-            <p className="text-xs text-slate-600">
+            <h2 className="text-lg font-extrabold text-slate-900">Find Urgent Blood</h2>
+            <p className="text-xs text-slate-700">
               Search blood centres by district, exact ABO/Rh group, and component.
             </p>
           </div>
         </div>
 
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-3 rounded-xl bg-white/85 p-3.5 backdrop-blur-sm">
           <div>
             <label className="block text-xs font-semibold text-slate-700">District</label>
             <select
               value={district}
               onChange={(e) => setDistrict(e.target.value)}
-              className="mt-1 min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus:border-teal-600 focus:outline-none"
+              className="mt-1 min-h-[46px] w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base font-semibold text-slate-800 focus:border-teal-600 focus:outline-none sm:text-sm"
             >
               <option value="Sundargarh">Sundargarh (Demo District)</option>
             </select>
@@ -219,73 +222,8 @@ export const AshaBloodView: React.FC<AshaBloodViewProps> = ({
         </div>
       </section>
 
-      {/* Matching Blood Centres */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-slate-900">
-            Matching Centres for {bloodGroup} {formatComponentLabel(component)} (
-            {matchingCentres.length})
-          </h3>
-        </div>
-
-        <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
-          <div className="flex items-start gap-2">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
-            <p>
-              Reported stock below is informational only and does not reserve units. Formal
-              requests and compatibility/release decisions happen between the treating hospital and
-              blood centre.
-            </p>
-          </div>
-        </div>
-
-        {matchingCentres.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 text-center text-sm text-slate-600">
-            No blood centres currently report positive stock for{' '}
-            <strong>
-              {bloodGroup} {formatComponentLabel(component)}
-            </strong>{' '}
-            in {district}. Coordinate with the treating hospital or call 112.
-          </div>
-        ) : (
-          matchingCentres.map(({ facility, inventory: inv }) => (
-            <div
-              key={facility.id}
-              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h4 className="text-base font-bold text-slate-900">{facility.name}</h4>
-                  <p className="text-xs text-slate-600">{facility.block_or_area}</p>
-                </div>
-                <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-900">
-                  Reported Stock: {inv?.units_reported ?? 0} units
-                </span>
-              </div>
-
-              <div className="mt-2 text-xs text-slate-600">
-                Last stock update: {formatTimeAgo(inv?.updated_at)} (
-                {formatClockTime(inv?.updated_at)})
-                {inv?.note ? ` • ${inv.note}` : ''}
-              </div>
-
-              <div className="mt-3">
-                <button
-                  type="button"
-                  onClick={() => onContactFacility(facility)}
-                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 sm:w-auto"
-                >
-                  <Phone className="h-4 w-4 text-teal-700" />
-                  Contact Centre: {facility.phone}
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-      </section>
-
       {/* Coordinate with Treating Hospital */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <section className="card-surface rounded-2xl border border-slate-200 p-4">
         <div className="flex items-center gap-2">
           <Building2 className="h-5 w-5 text-teal-700" />
           <h3 className="text-base font-bold text-slate-900">
@@ -378,6 +316,74 @@ export const AshaBloodView: React.FC<AshaBloodViewProps> = ({
               : `Open Blood Case (${bloodGroup} ${formatComponentLabel(component)})`}
           </button>
         </form>
+      </section>
+      </div>
+
+      <div className="min-w-0 space-y-4 lg:col-span-7">
+      {/* Matching Blood Centres */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold text-slate-900">
+            Matching Centres for {bloodGroup} {formatComponentLabel(component)} (
+            {matchingCentres.length})
+          </h3>
+        </div>
+
+        <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
+          <div className="flex items-start gap-2">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
+            <p>
+              Reported stock below is informational only and does not reserve units. Formal
+              requests and compatibility/release decisions happen between the treating hospital and
+              blood centre.
+            </p>
+          </div>
+        </div>
+
+        {matchingCentres.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 text-center text-sm text-slate-600">
+            No blood centres currently report positive stock for{' '}
+            <strong>
+              {bloodGroup} {formatComponentLabel(component)}
+            </strong>{' '}
+            in {district}. Coordinate with the treating hospital or call 112.
+          </div>
+        ) : (
+          matchingCentres.map(({ facility, inventory: inv }) => (
+            <div
+              key={facility.id}
+              className="card-surface rounded-2xl border border-slate-200 p-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h4 className="text-base font-bold text-slate-900">{facility.name}</h4>
+                  <p className="text-xs text-slate-600">{facility.block_or_area}</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-900">
+                  Reported Stock: {inv?.units_reported ?? 0} units
+                </span>
+              </div>
+
+              <div className="mt-2 text-xs text-slate-600">
+                Last stock update: {formatTimeAgo(inv?.updated_at)} (
+                {formatClockTime(inv?.updated_at)})
+                {inv?.note ? ` • ${inv.note}` : ''}
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => onContactFacility(facility)}
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 sm:w-auto"
+                >
+                  <Phone className="h-4 w-4 text-teal-700" />
+                  Contact Centre: {facility.phone}
+                </button>
+                <DirectionsLink facility={facility} />
+              </div>
+            </div>
+          ))
+        )}
       </section>
 
       {/* Live Blood Requests for ASHA's cases */}
@@ -524,6 +530,7 @@ export const AshaBloodView: React.FC<AshaBloodViewProps> = ({
                         {nextCentre.facility.name} ({nextCentre.inventory.units_reported} units
                         reported, updated {formatTimeAgo(nextCentre.inventory.updated_at)}). Notify
                         the treating hospital to request from this centre.
+                        <div className="mt-2"><DirectionsLink facility={nextCentre.facility} /></div>
                       </div>
                     </div>
                   </div>
@@ -533,6 +540,8 @@ export const AshaBloodView: React.FC<AshaBloodViewProps> = ({
           })
         )}
       </section>
+      </div>
+      </div>
     </div>
   );
 };

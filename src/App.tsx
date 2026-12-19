@@ -22,7 +22,9 @@ import { Coordinates, rankFacilities } from './utils/location';
 const DEMO_USER_STORAGE_KEY = 'arogya_relay_demo_user_id_v1';
 
 export function App() {
-  const [dataset, setDataset] = useState<AppDataset>(() => createInitialDemoDataset());
+  const [dataset, setDataset] = useState<AppDataset>(() => isSupabaseConfigured
+    ? { facilities: [], inventory: [], cases: [], facilityRequests: [], snakePhotoReviews: [], snakeWitnessObservations: [], profiles: [] }
+    : createInitialDemoDataset());
   const [position, setPosition] = useState<Coordinates | null>(null);
   const [currentUser, setCurrentUser] = useState<Profile | null>(() => {
     if (isSupabaseConfigured) return null;
@@ -209,7 +211,7 @@ export function App() {
   const rankedFacilities = rankFacilities(dataset.facilities, position);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-12 text-slate-900">
+    <div className="app-shell min-h-screen pb-12 text-slate-900">
       <EmergencyHeader
         isOnline={isOnline}
         isSyncing={isSyncing}
@@ -225,8 +227,8 @@ export function App() {
         onResetDemoData={handleResetDemoData}
       />
 
-      <main className="mx-auto max-w-5xl px-3 py-4 sm:px-5 sm:py-5">
-        <NearbyCare onLocationChange={setPosition} />
+      <main id="main-content" className="service-container app-main">
+        <NearbyCare onLocationChange={setPosition} facilities={isSupabaseConfigured && !currentUser ? [] : rankedFacilities} inventory={isSupabaseConfigured && !currentUser ? [] : dataset.inventory} requests={isSupabaseConfigured && !currentUser ? [] : dataset.facilityRequests} onContactFacility={setContactFacility} isDemo={!isSupabaseConfigured} requiresSignIn={isSupabaseConfigured && !currentUser} />
         {loadError ? (
           <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800">
             {loadError}

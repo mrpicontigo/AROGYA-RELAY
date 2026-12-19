@@ -2,6 +2,18 @@ import { Facility } from '../types/domain';
 
 export interface Coordinates { latitude: number; longitude: number }
 
+export function facilityCoordinates(facility: Facility): Coordinates | null {
+  const { latitude, longitude } = facility;
+  return typeof latitude === 'number' && Number.isFinite(latitude) && Math.abs(latitude) <= 90 &&
+    typeof longitude === 'number' && Number.isFinite(longitude) && Math.abs(longitude) <= 180
+    ? { latitude, longitude } : null;
+}
+
+export function directionsUrl(coordinates: Coordinates): string {
+  const params = new URLSearchParams({ api: '1', destination: `${coordinates.latitude},${coordinates.longitude}` });
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}
+
 export function distanceKm(a: Coordinates, b: Coordinates): number {
   const radians = (degrees: number) => degrees * Math.PI / 180;
   const dLat = radians(b.latitude - a.latitude);

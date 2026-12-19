@@ -35,6 +35,7 @@ import {
   formatTimeAgo,
 } from '../utils/format';
 import { StatusBadge } from './StatusBadge';
+import { DirectionsLink } from './DirectionsLink';
 
 interface HospitalDashboardProps {
   actor: Profile;
@@ -263,23 +264,27 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
   return (
     <div className="space-y-4">
       {/* Facility Header */}
-      <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-4">
+      <div className="card-surface rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-50/90 to-white p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <Building2 className="h-5 w-5 text-teal-700" />
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-teal-800">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white shadow-sm">
+              <Building2 className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wide text-teal-800">
                 Hospital Staff Dashboard
               </p>
-              <h2 className="text-base font-bold text-slate-900">{myFacility.name}</h2>
+              <h2 className="truncate text-base font-extrabold text-slate-900 sm:text-lg">
+                {myFacility.name}
+              </h2>
             </div>
           </div>
-          <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-xs">
+          <span className="shrink-0 rounded-full border border-teal-200 bg-white px-3 py-1 text-xs font-bold text-slate-800 shadow-xs">
             Reported ASV: {myFacility.antivenom_vials_reported} vials
           </span>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
           <button
             type="button"
             onClick={() => setTab('snakebite')}
@@ -493,9 +498,9 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
 
       {/* TAB 2: URGENT BLOOD REQUESTS */}
       {tab === 'blood' ? (
-        <section className="space-y-4">
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start lg:gap-5">
           {/* Submit a blood request */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="card-surface min-w-0 rounded-2xl border border-slate-200 p-4 lg:col-span-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Droplets className="h-5 w-5 text-rose-600" />
@@ -637,7 +642,7 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
                   <select
                     value={targetCentreId}
                     onChange={(e) => setTargetCentreId(e.target.value)}
-                    className="mt-1 min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="mt-1 min-h-[46px] w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm"
                   >
                     {bloodCentres.map((bc) => {
                       const inv = inventory.find(
@@ -669,7 +674,7 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
           </div>
 
           {/* Outgoing Blood Requests & Live Responses */}
-          <div className="space-y-2.5">
+          <div className="min-w-0 space-y-2.5 lg:col-span-7">
             <h3 className="text-base font-bold text-slate-900">
               Submitted Blood Requests ({outgoingBloodRequests.length})
             </h3>
@@ -785,6 +790,7 @@ export const HospitalDashboard: React.FC<HospitalDashboardProps> = ({
                             Reported stock: {nextMatch.inventory.units_reported} units (updated{' '}
                             {formatTimeAgo(nextMatch.inventory.updated_at)})
                           </p>
+                          <div className="mt-2"><DirectionsLink facility={nextMatch.facility} /></div>
                         </div>
                         <button
                           type="button"

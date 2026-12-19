@@ -15,6 +15,7 @@ import { formatComponentLabel, formatTimeAgo } from '../utils/format';
 import { AshaSnakebiteView } from './AshaSnakebiteView';
 import { AshaBloodView } from './AshaBloodView';
 import { StatusBadge } from './StatusBadge';
+import { DirectionsLink } from './DirectionsLink';
 
 interface AshaDashboardProps {
   actor: Profile;
@@ -70,6 +71,7 @@ export const AshaDashboard: React.FC<AshaDashboardProps> = ({
             <p className="mt-1 text-sm text-slate-600">{facility.block_or_area}</p>
             <p className="mt-2 text-sm font-semibold text-amber-800">Vaccine availability: unknown</p>
             <button type="button" onClick={() => onContactFacility(facility)} className="mt-3 min-h-[48px] w-full rounded-xl bg-teal-700 px-4 py-2 font-bold text-white sm:w-auto">Contact facility</button>
+            <span className="ml-2 inline-flex"><DirectionsLink facility={facility} /></span>
           </div>
         ))}
       </div>
@@ -121,76 +123,58 @@ export const AshaDashboard: React.FC<AshaDashboardProps> = ({
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
   return (
-    <div className="space-y-5">
-      {/* Greeting / District context */}
-      <div className="rounded-2xl border border-teal-200 bg-teal-50/70 px-4 py-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-teal-800">
-          ASHA Field Console • {actor.district} District
-        </p>
-        <p className="mt-0.5 text-sm font-medium text-slate-800">
-          Choose an urgent coordination action on behalf of a villager:
-        </p>
+    <div className="dashboard-home">
+      <div className="dashboard-intro">
+        <div><p className="eyebrow">FIELD WORKER PORTAL <span> / </span> {actor.district.toUpperCase()}</p><h1>Healthcare coordination dashboard</h1><p>Find a facility, submit a request and monitor responses.</p></div>
+        <div className="dashboard-intro-aside"><span>YOUR WORKSPACE</span><strong>ASHA field console</strong><small>{actor.district} district</small></div>
       </div>
-
-      {/* Two Large Android-Friendly Actions */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+      <div className="section-heading"><div><p className="eyebrow">SERVICE DIRECTORY</p><h2>Select a service</h2><p>Choose the type of assistance required.</p></div><span className="section-heading-meta">03 SERVICES</span></div>
+      <div className="service-grid">
         <button
           type="button"
           onClick={() => {
             setActiveSnakeCaseId(null);
             setScreen('snakebite');
           }}
-          className="flex min-h-[124px] flex-col justify-between rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-50 to-orange-50 p-5 text-left shadow-sm transition hover:border-amber-500 active:scale-[0.99]"
+          className="service-card"
         >
-          <div className="flex items-center justify-between">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-600 text-white shadow-sm">
+          <div className="service-card-top"><span className="service-card-number">01 / URGENT CARE</span>
+            <div className="service-card-icon">
               <ShieldAlert className="h-6 w-6" />
             </div>
-            <ChevronRight className="h-5 w-5 text-amber-800" />
           </div>
-          <div className="mt-3">
-            <span className="block text-xl font-extrabold text-slate-900">Snakebite</span>
-            <span className="mt-0.5 block text-xs font-medium text-slate-700">
-              Find antivenom hospitals immediately &amp; optional safe photo review
-            </span>
-          </div>
+          <div><span className="service-card-title">Snakebite</span><span className="service-card-description">Find hospitals, request receiving confirmation and share a photo for review.</span></div>
+          <span className="service-card-link">Find snakebite care <ChevronRight size={17}/></span>
         </button>
 
-        <button type="button" onClick={() => setScreen('animalbite')} className="flex min-h-[124px] flex-col justify-between rounded-2xl border-2 border-teal-400 bg-teal-50 p-5 text-left shadow-sm hover:border-teal-600">
-          <div className="flex items-center justify-between"><div className="flex h-12 w-12 items-center justify-center rounded-xl bg-teal-700 text-white"><ShieldAlert className="h-6 w-6" /></div><ChevronRight className="h-5 w-5 text-teal-800" /></div>
-          <div className="mt-3"><span className="block text-xl font-extrabold text-slate-900">Other Animal Bites</span><span className="mt-0.5 block text-xs font-medium text-slate-700">Find a hospital and ask about vaccine availability</span></div>
+        <button type="button" onClick={() => setScreen('animalbite')} className="service-card">
+          <div className="service-card-top"><span className="service-card-number">02 / FIND CARE</span><div className="service-card-icon"><ShieldAlert className="h-6 w-6" /></div></div>
+          <div><span className="service-card-title">Animal bites</span><span className="service-card-description">Find a hospital and ask about vaccine availability after an animal bite.</span></div>
+          <span className="service-card-link">Find animal bite care <ChevronRight size={17}/></span>
         </button>
 
         <button
           type="button"
           onClick={() => setScreen('blood')}
-          className="flex min-h-[124px] flex-col justify-between rounded-2xl border-2 border-rose-400 bg-gradient-to-br from-rose-50 to-pink-50 p-5 text-left shadow-sm transition hover:border-rose-500 active:scale-[0.99]"
+          className="service-card"
         >
-          <div className="flex items-center justify-between">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-rose-600 text-white shadow-sm">
+          <div className="service-card-top"><span className="service-card-number">03 / BLOOD SERVICES</span>
+            <div className="service-card-icon">
               <Droplets className="h-6 w-6" />
             </div>
-            <ChevronRight className="h-5 w-5 text-rose-800" />
           </div>
-          <div className="mt-3">
-            <span className="block text-xl font-extrabold text-slate-900">Find Blood</span>
-            <span className="mt-0.5 block text-xs font-medium text-slate-700">
-              Search blood centres by group &amp; component, coordinate with hospital
-            </span>
-          </div>
+          <div><span className="service-card-title">Find blood</span><span className="service-card-description">Search reported blood stock and coordinate with a treating hospital.</span></div>
+          <span className="service-card-link">Find blood services <ChevronRight size={17}/></span>
         </button>
       </div>
 
       {/* Active Cases & Live Updates */}
-      <section className="space-y-2.5">
-        <h2 className="text-base font-bold text-slate-900">
-          Active Cases &amp; Live Updates ({myCases.length})
-        </h2>
+      <section className="case-section space-y-2.5">
+        <div className="section-heading"><div><p className="eyebrow">YOUR ACTIVITY</p><h2>Active cases</h2><p>Follow requests and responses from your facilities.</p></div><span className="case-count">{myCases.length} {myCases.length === 1 ? 'CASE' : 'CASES'}</span></div>
 
         {myCases.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-center text-sm text-slate-600">
-            No active cases yet. Tap <strong>Snakebite</strong> or <strong>Find Blood</strong> above
-            to start coordinating urgent care.
+          <div className="case-empty">
+            <Building2 size={21} aria-hidden="true"/><div><strong>No active cases yet</strong><p>New requests and facility responses will appear here.</p></div>
           </div>
         ) : (
           myCases.map((c) => {

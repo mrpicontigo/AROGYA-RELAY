@@ -634,6 +634,32 @@ export async function requestAiSuggestionForReview(
       const sample = SAMPLE_SNAKE_PHOTOS.find((s) => s.id === sampleId);
       if (sample) {
         simulatedSuggestion = sample.simulatedHint;
+      } else {
+        const image = getDemoPhotoDataUrl(review.storage_path);
+        if (!image) throw new Error('The photo is unavailable in this browser.');
+        let response: Response;
+        try {
+          response = await fetch('http://127.0.0.1:8766/predict', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }),
+            signal: AbortSignal.timeout(30000),
+          });
+        } catch {
+          throw new Error('Local research model is unavailable. Start the model service or review manually.');
+        }
+        const result = await response.json();
+        if (!response.ok || !result.candidate) throw new Error(result.error || 'Could not analyze the photo.');
+        const latestDataset = readLocalDataset();
+        const latestIndex = latestDataset.snakePhotoReviews.findIndex((item) => item.id === reviewId);
+        if (latestIndex === -1) throw new Error('The review is no longer available.');
+        const updated: SnakePhotoReview = {
+          ...latestDataset.snakePhotoReviews[latestIndex],
+          ai_suggestion: `Experimental two-class comparison: ${result.candidate}. NOT an identification. Unknown species can be misclassified; expert review required.`,
+          ai_status: 'suggested', ai_is_simulated: false, ai_is_unverified: true,
+          ai_suggested_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+        };
+        latestDataset.snakePhotoReviews[latestIndex] = updated;
+        writeLocalDataset(latestDataset);
+        return updated;
       }
     }
 

@@ -112,18 +112,22 @@ export const BloodCentreDashboard: React.FC<BloodCentreDashboardProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4">
-        <div className="flex items-center gap-2.5">
-          <Droplets className="h-5 w-5 text-rose-700" />
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-rose-800">
+      <div className="banner-blood rounded-2xl border border-rose-200 p-4 shadow-sm sm:p-5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-600 text-white shadow-sm">
+            <Droplets className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wide text-rose-900">
               Blood-Centre Staff Dashboard
             </p>
-            <h2 className="text-base font-bold text-slate-900">{myCentre.name}</h2>
+            <h2 className="truncate text-base font-extrabold text-slate-900 sm:text-lg">
+              {myCentre.name}
+            </h2>
           </div>
         </div>
 
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
           <button
             type="button"
             onClick={() => setTab('requests')}
@@ -299,8 +303,8 @@ export const BloodCentreDashboard: React.FC<BloodCentreDashboardProps> = ({
           )}
         </section>
       ) : (
-        <section className="space-y-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start lg:gap-5">
+          <div className="card-surface min-w-0 rounded-2xl border border-slate-200 p-4 lg:col-span-6">
             <div className="flex items-center gap-2">
               <Package className="h-5 w-5 text-rose-700" />
               <h3 className="text-base font-bold text-slate-900">
@@ -355,13 +359,13 @@ export const BloodCentreDashboard: React.FC<BloodCentreDashboardProps> = ({
             </form>
           </div>
 
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2 lg:col-span-6">
             {myInventory.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xs"
               >
-                <div>
+                <div className="min-w-0">
                   <span className="font-bold text-slate-900">
                     {item.blood_group} {formatComponentLabel(item.component)}
                   </span>
@@ -369,7 +373,7 @@ export const BloodCentreDashboard: React.FC<BloodCentreDashboardProps> = ({
                     Updated {formatTimeAgo(item.updated_at)}
                   </span>
                 </div>
-                <span className="rounded-full bg-rose-100 px-2.5 py-1 font-bold text-rose-900">
+                <span className="shrink-0 rounded-full bg-rose-100 px-2.5 py-1 font-bold text-rose-900">
                   {item.units_reported} units
                 </span>
               </div>

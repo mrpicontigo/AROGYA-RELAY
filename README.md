@@ -47,6 +47,25 @@ npm run test       # Run Vitest unit/flow tests
 npm run build      # Type-check and build production bundle (dist/)
 ```
 
+### Nearby care map
+
+Choose **Map** in Nearby care to see facilities with coordinates on an OpenStreetMap map, or
+choose **List** for all facilities, including those without coordinates. No map API key is needed.
+The map uses the device location if enabled, otherwise it centres on RR Nagar, Bengaluru. Map
+tiles are loaded from OpenStreetMap when the map is opened; the tile provider receives the
+browser's IP address and tile requests. An internet connection is required. Directions links
+open Google Maps only when selected. Demo facility and stock data are synthetic. The standard
+OpenStreetMap tile service is subject to its usage policy and is not an SLA-backed production
+tile provider; choose a suitable provider before scaling usage.
+
+When a visitor enables live location, the browser watches their position and searches for nearby
+OpenStreetMap hospitals and blood-donation facilities within 10 km using the public Overpass API.
+The search sends the visitor's coordinates to the Overpass provider, refreshes when they move at
+least 1 km, and stops and clears its results when location is stopped. Listings are unverified,
+may be incomplete or stale, do not indicate antivenom or vaccine availability, and cannot receive
+app requests unless separately registered in the app. Public Overpass servers are shared and are
+not guaranteed to be available; use an appropriately hosted service for any production deployment.
+
 ---
 
 ## Full Supabase Setup (Cross-Device Live Updates + RLS + Private Storage)

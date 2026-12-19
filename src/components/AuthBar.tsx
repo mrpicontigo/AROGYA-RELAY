@@ -55,16 +55,14 @@ export const AuthBar: React.FC<AuthBarProps> = ({
 
   if (!isSupabaseConfigured) {
     return (
-      <section className="border-b border-amber-200 bg-amber-50/90">
+      <section className="demo-toolbar border-b border-amber-200 bg-amber-50/90">
         <div className="mx-auto max-w-5xl px-3 py-2.5 sm:px-5 sm:py-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-start gap-2 text-xs text-amber-950">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
               <div className="min-w-0">
-                <span className="font-bold">Local Demo Mode (No Supabase credentials):</span>{' '}
-                Live sync works across tabs in this browser. Cross-device real-time updates and
-                database RLS require Supabase credentials in{' '}
-                <code className="rounded bg-amber-100 px-1">.env</code>.
+                <span className="font-bold">Prototype workspace.</span>{' '}
+                Use the role selector to try each part of the service. Data stays in this browser.
               </div>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -177,15 +175,15 @@ export const AuthBar: React.FC<AuthBarProps> = ({
   }
 
   return (
-    <section className="mx-auto mt-6 max-w-md px-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="login-layout service-container">
+      <div className="login-intro"><p className="eyebrow">A CONNECTED HEALTHCARE NETWORK</p><h1>Better coordination.<br />Better access to care.</h1><p>A shared space for field workers and facilities to coordinate urgent healthcare requests.</p><div className="login-intro-note"><span>01</span><p>Connect with facilities<br/><strong>Track a request from start to finish.</strong></p></div><div className="login-intro-note"><span>02</span><p>Built for the field<br/><strong>Access essential information wherever you work.</strong></p></div></div>
+      <div className="login-card">
         <div className="flex items-center gap-2 text-slate-900">
           <Lock className="h-5 w-5 text-teal-700" />
-          <h2 className="text-base font-bold">Sign in to Arogya Relay</h2>
+          <h2 className="text-xl font-bold">Sign in to your account</h2>
         </div>
         <p className="mt-1 text-xs text-slate-600">
-          Use your ASHA, Hospital Staff, Blood Centre, or Snake Reviewer account. Emergency{' '}
-          <strong>Call 112</strong> above remains available without sign-in.
+          For ASHA workers, hospital staff, blood centres and reviewers. Emergency <strong>112</strong> remains available without signing in.
         </p>
 
         <form onSubmit={handleLogin} className="mt-4 space-y-3">
@@ -196,7 +194,7 @@ export const AuthBar: React.FC<AuthBarProps> = ({
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="asha.kutra@arogyarelay.demo"
+              placeholder="Enter your email address"
               className="mt-1 min-h-[46px] w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base focus:border-teal-600 focus:outline-none sm:text-sm"
             />
           </div>
@@ -225,7 +223,8 @@ export const AuthBar: React.FC<AuthBarProps> = ({
           </button>
         </form>
 
-        <div className="mt-4 border-t border-slate-100 pt-3">
+        <details className="mt-4 border-t border-slate-100 pt-3">
+          <summary className="cursor-pointer text-xs font-semibold text-teal-800">Test account shortcuts</summary>
           <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             Demo Email Quick-Fill (see README for setup)
           </p>
@@ -241,7 +240,7 @@ export const AuthBar: React.FC<AuthBarProps> = ({
               </button>
             ))}
           </div>
-        </div>
+        </details>
       </div>
     </section>
   );

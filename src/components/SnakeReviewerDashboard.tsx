@@ -130,6 +130,7 @@ export const SnakeReviewerDashboard: React.FC<SnakeReviewerDashboardProps> = ({
           Nothing is shown to ASHA until you edit/approve and publish. Do not infer severity or
           recommend drugs.
         </p>
+        <p className="mt-2 text-xs font-bold text-rose-900">Research prototype: the local model compares only two species, missed 6 of 15 cobra test photos and cannot reliably recognize other species. Do not use it to identify a bite, assess venom risk or guide care.</p>
       </div>
 
       {error ? (
@@ -275,10 +276,10 @@ export const SnakeReviewerDashboard: React.FC<SnakeReviewerDashboardProps> = ({
           return (
             <div
               key={rev.id}
-              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              className="card-surface rounded-2xl border border-slate-200 p-4 sm:p-5"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
                     {c?.case_code ?? 'Case'}
                   </span>
@@ -290,7 +291,7 @@ export const SnakeReviewerDashboard: React.FC<SnakeReviewerDashboardProps> = ({
                   ) : null}
                 </div>
                 <span
-                  className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
                     rev.published_to_asha
                       ? 'bg-emerald-100 text-emerald-900'
                       : 'bg-amber-100 text-amber-900'
@@ -300,7 +301,8 @@ export const SnakeReviewerDashboard: React.FC<SnakeReviewerDashboardProps> = ({
                 </span>
               </div>
 
-              <div className="mt-3">
+              <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
+              <div className="min-w-0 lg:col-span-5">
                 <PhotoPreview storagePath={rev.storage_path} />
                 <p className="mt-1.5 text-[11px] text-slate-500">
                   Submitted {formatTimeAgo(rev.created_at)} ({formatClockTime(rev.created_at)}) •
@@ -308,8 +310,9 @@ export const SnakeReviewerDashboard: React.FC<SnakeReviewerDashboardProps> = ({
                 </p>
               </div>
 
+              <div className="min-w-0 space-y-3 lg:col-span-7">
               {/* Separate Unverified AI / Simulated Suggestion */}
-              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-amber-950">
                     <Sparkles className="h-4 w-4 text-amber-700" />
@@ -405,13 +408,17 @@ export const SnakeReviewerDashboard: React.FC<SnakeReviewerDashboardProps> = ({
                   type="button"
                   disabled={busyId === rev.id}
                   onClick={() => void handlePublish(rev)}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-2.5 text-center text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
                 >
-                  <CheckCircle2 className="h-4 w-4" />
-                  {rev.published_to_asha
-                    ? `Update Published: "${currentResult.trim() || 'Unable to identify'}"`
-                    : `Approve & Publish "${currentResult.trim() || 'Unable to identify'}" to ASHA`}
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span className="break-words">
+                    {rev.published_to_asha
+                      ? `Update Published: "${currentResult.trim() || 'Unable to identify'}"`
+                      : `Approve & Publish "${currentResult.trim() || 'Unable to identify'}" to ASHA`}
+                  </span>
                 </button>
+              </div>
+              </div>
               </div>
             </div>
           );
